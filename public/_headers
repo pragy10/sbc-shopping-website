@@ -1,0 +1,14 @@
+/admin-sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /admin/
+
+/admin*
+  X-Robots-Tag: noindex
+  X-Frame-Options: DENY
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

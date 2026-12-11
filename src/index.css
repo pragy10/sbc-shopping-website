@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+/* Classic jewellery palette: warm ivory, deep wine and antique gold. */
+@theme {
+  --color-paper: #fbf8f3;
+  --color-blush-50: #f8f1ec;
+  --color-blush-100: #f2e7e0;
+  --color-blush-200: #e7d6cc;
+  --color-blush-300: #d9c0b2;
+  --color-wine-900: #3b0f1d;
+  --color-wine: #5c1a2e;
+  --color-wine-600: #7a2a40;
+  --color-gold: #a6803d;
+  --color-gold-100: #f4ecdf;
+  --color-ink: #2b2224;
+  --color-muted: #7d716c;
+  --color-line: #e8dfd6;
+
+  --font-serif: "Cormorant Garamond", "Cormorant", Georgia, "Times New Roman", serif;
+  --font-sans: Jost, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-serif font-medium text-wine-900;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Soft blush backdrop with a faint golden glow. */
+@utility bg-hero {
+  background-color: #f4eae3;
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(166, 128, 61, 0.16), transparent 45%),
+    radial-gradient(circle at 10% 90%, rgba(92, 26, 46, 0.08), transparent 50%);
+}
+
+/* Buttons: understated, uppercase, lightly tracked. */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.95rem 2rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+@utility btn-solid {
+  background-color: var(--color-wine);
+  color: #fff;
+  &:hover {
+    background-color: var(--color-wine-900);
+  }
+}
+@utility btn-outline {
+  border: 1px solid var(--color-wine);
+  color: var(--color-wine);
+  &:hover {
+    background-color: var(--color-wine);
+    color: #fff;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Opacity only: animating transform would break position: fixed children (order bar). */
+@keyframes fade-up {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@utility animate-fade {
+  animation: fade-up 0.5s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

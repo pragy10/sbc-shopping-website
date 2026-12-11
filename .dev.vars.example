@@ -1,0 +1,2 @@
+ADMIN_PASSWORD=change-me-local
+SESSION_SECRET=local-dev-secret-please-change-0123456789
