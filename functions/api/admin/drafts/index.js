@@ -1,3 +1,4 @@
+import { photos } from '../../../_lib/photos.js'
 import { json, error, PRODUCT_SELECT, imagesFor, shapeProduct, validKey } from '../../../_lib/util.js'
 import { createProduct } from '../../../_lib/products.js'
 import { readImage } from '../../../_lib/vision.js'
@@ -21,7 +22,7 @@ export async function onRequestPost({ request, env }) {
   const im = body?.image
   if (!im || !validKey(im.key) || !validKey(im.thumb_key)) return error(400, 'Missing photo')
 
-  const obj = await env.IMAGES.get(im.key)
+  const obj = await photos(env).get(im.key)
   if (!obj) return error(404, 'Photo not found')
   const bytes = new Uint8Array(await obj.arrayBuffer())
 

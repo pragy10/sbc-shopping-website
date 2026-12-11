@@ -1,3 +1,4 @@
+import { photos } from '../../../_lib/photos.js'
 import { json, error, PRODUCT_SELECT, imagesFor, shapeProduct, readProductInput, slugify } from '../../../_lib/util.js'
 
 async function load(env, id) {
@@ -52,7 +53,7 @@ export async function onRequestPut({ request, env, params }) {
   // Remove photos that were taken off the product from storage.
   const kept = new Set(p.images.flatMap((im) => [im.key, im.thumb_key]))
   const removed = existing.images.flatMap((im) => [im.key, im.thumb_key]).filter((k) => !kept.has(k))
-  if (removed.length) await env.IMAGES.delete(removed)
+  if (removed.length) await photos(env).delete(removed)
   return json({ ok: true, slug })
 }
 
@@ -65,6 +66,6 @@ export async function onRequestDelete({ env, params }) {
     env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id),
   ])
   const keys = existing.images.flatMap((im) => [im.key, im.thumb_key])
-  if (keys.length) await env.IMAGES.delete(keys)
+  if (keys.length) await photos(env).delete(keys)
   return json({ ok: true })
 }

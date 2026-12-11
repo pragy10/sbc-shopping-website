@@ -1,3 +1,4 @@
+import { photos } from '../../_lib/photos.js'
 import { json, error, validKey, imgUrl } from '../../_lib/util.js'
 
 const MAX_FULL = 4 * 1024 * 1024
@@ -27,7 +28,7 @@ export async function onRequestPost({ request, env }) {
   const key = `p/${id}.jpg`
   const thumb_key = `p/${id}-t.jpg`
   const meta = { httpMetadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' } }
-  await Promise.all([env.IMAGES.put(key, fullBuf, meta), env.IMAGES.put(thumb_key, thumbBuf, meta)])
+  await Promise.all([photos(env).put(key, fullBuf, meta), photos(env).put(thumb_key, thumbBuf, meta)])
   const width = Number(form.get('width')) || null
   const height = Number(form.get('height')) || null
   return json({ key, thumb_key, width, height, url: imgUrl(key), thumb: imgUrl(thumb_key) }, { status: 201 })
@@ -52,6 +53,6 @@ export async function onRequestDelete({ request, env }) {
     .all()
   const used = new Set(results.flatMap((r) => [r.key, r.thumb_key]))
   const orphans = keys.filter((k) => !used.has(k))
-  if (orphans.length) await env.IMAGES.delete(orphans)
+  if (orphans.length) await photos(env).delete(orphans)
   return json({ ok: true })
 }

@@ -1,6 +1,6 @@
 # Deploy to Cloudflare (free plan)
 
-You need a free Cloudflare account and Node 20 or newer. Run everything from this folder.
+You need a free Cloudflare account and Node 22 or newer. No payment card is needed. Run everything from this folder.
 
 ## 1. Log in and create the database and photo storage
 
@@ -9,13 +9,16 @@ npm install
 npx wrangler login
 
 npx wrangler d1 create sai-beads-db
-#  → copy the "database_id" it prints into wrangler.toml (replace the 0000… placeholder)
+#  → copy the "database_id" it prints into wrangler.toml (replace the placeholder)
 
-npx wrangler r2 bucket create sai-beads-images
+npx wrangler kv namespace create PHOTOS
+#  → copy the "id" it prints into the [[kv_namespaces]] block in wrangler.toml
 ```
 
-> R2 must be switched on once in the Cloudflare dashboard (**R2 → Purchase R2 / Get started**).
-> Cloudflare asks for a card to do that, but usage under 10 GB storage is free, and this site will stay well under that.
+Photos are stored in Workers KV, which needs no payment card. The free plan holds 1 GB
+(about 3,000+ products with one photo each) and allows about 500 new photos a day.
+If the shop outgrows that, switch on R2 later (it needs a card on the account, but stays free under 10 GB)
+and un-comment the `[[r2_buckets]]` block in wrangler.toml.
 
 ## 2. Create the tables
 
@@ -63,7 +66,7 @@ On iPhone, open `/admin` in Safari → Share → **Add to Home Screen**, then us
 
 - **WhatsApp number:** `WHATSAPP_NUMBER` in `wrangler.toml` (international format, no `+`), plus `DEFAULT_NUMBER` in `src/lib/whatsapp.js`.
 - **Colours and fonts:** the `@theme` block in `src/index.css`.
-- **Change the admin password:** run `wrangler pages secret put ADMIN_PASSWORD …` again, then redeploy.
+- **Change the admin password:** in the admin, tap ⚙ → Change password.
 - **Log out every device:** change `SESSION_SECRET`.
 
 ## What it costs
@@ -73,6 +76,6 @@ On iPhone, open `/admin` in Safari → Share → **Add to Home Screen**, then us
 | Pages (site) | Unlimited visits and bandwidth | ✓ |
 | Functions (API) | 100,000 requests/day | Thousands of visitors a day |
 | D1 (products) | 5 GB, 5M reads/day | Tens of thousands of products |
-| R2 (photos) | 10 GB, 10M reads/month | About 30,000+ compressed photos. Photos are also cached at the edge |
+| KV (photos) | 1 GB, 1,000 writes and 100,000 reads a day | About 3,000+ photos; about 500 uploads a day. Photos are cached at the edge |
 
 **Total: ₹0 a month**, plus a domain if you want one.

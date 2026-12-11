@@ -11,13 +11,19 @@ SITE_NAME = "Sai Beads Corner"
 [[d1_databases]]
 binding = "DB"
 database_name = "sai-beads-db"
-# Replace with the id printed by: npx wrangler d1 create sai-beads-db
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "edf2365e-47d4-4db2-8fb0-bfc3dd927c4b"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "IMAGES"
-bucket_name = "sai-beads-images"
+# Product photos in Workers KV 
+[[kv_namespaces]]
+binding = "PHOTOS"
+id = "f9851df789024e7aadff0884bdc20a73"
+
+# Optional, later: R2 holds far more photos but needs a card on the account to switch on.
+# If you add it, new photos go to R2; photos already in KV keep working (keep the KV block too).
+# [[r2_buckets]]
+# binding = "IMAGES"
+# bucket_name = "sai-beads-images"
 
 # Workers AI (free plan: 10,000 neurons/day). Used to read supplier codes on photos.
 [ai]

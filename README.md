@@ -6,7 +6,7 @@ product name, price, code and link already typed. There's no cart or checkout:
 everything is made to order.
 
 **Stack:** React + Vite + Tailwind CSS, hosted on Cloudflare Pages.
-The API runs on Cloudflare Pages Functions, products are stored in Cloudflare D1, and photos are stored in Cloudflare R2.
+The API runs on Cloudflare Pages Functions, products are stored in Cloudflare D1, and photos are stored in Cloudflare Workers KV (no card needed; R2 can be switched on later).
 All of it fits in Cloudflare's free plan.
 
 ## What's inside
@@ -17,7 +17,7 @@ All of it fits in Cloudflare's free plan.
 | `src/admin/` | Seller's admin app at `/admin`, built phone-first |
 | `functions/api/` | API: public catalog and product endpoints, plus admin endpoints that need a login |
 | `functions/product/[slug].js` | Adds the product photo, title and price to the page `<head>` so WhatsApp shows a preview card |
-| `functions/img/` | Serves photos from R2 with long-lived edge caching |
+| `functions/img/` | Serves photos (KV or R2) with long-lived edge caching |
 | `migrations/` | D1 database schema and the starting categories |
 | `public/admin.webmanifest`, `public/admin-sw.js` | Lets the admin be installed as an app, and adds Android "Share → SB Admin" |
 | `scripts/make-icons.py` | Regenerates the app icons and social preview image |
