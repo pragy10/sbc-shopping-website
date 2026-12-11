@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import Logo from '../components/Logo.jsx'
 import WhatsAppIcon from '../components/WhatsAppIcon.jsx'
@@ -30,7 +31,16 @@ function Header() {
     setOpen(false)
   }, [pathname])
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : ''
+    if (!open) return
+    document.body.style.overflow = 'hidden'
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   return (
@@ -56,39 +66,43 @@ function Header() {
         </button>
       </div>
 
-      {open && (
-        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-wine-900/30" onClick={() => setOpen(false)} />
-          <div className="animate-fade absolute inset-y-0 right-0 flex w-[82%] max-w-xs flex-col bg-paper p-6 shadow-xl">
-            <div className="mb-8 flex items-center justify-between">
-              <Logo compact />
-              <button onClick={() => setOpen(false)} className="rounded-full p-2 text-wine" aria-label="Close menu">
-                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
-                  <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-                </svg>
-              </button>
+      {/* Rendered into <body>: the header's backdrop-blur would otherwise trap this
+          fixed panel inside the header's 64px box. */}
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+            <div className="absolute inset-0 bg-wine-900/30" onClick={() => setOpen(false)} />
+            <div className="animate-fade absolute inset-y-0 right-0 flex w-[82%] max-w-xs flex-col overflow-y-auto bg-paper p-6 shadow-xl">
+              <div className="mb-8 flex items-center justify-between">
+                <Logo compact />
+                <button onClick={() => setOpen(false)} className="rounded-full p-2 text-wine" aria-label="Close menu">
+                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </div>
+              <nav className="flex flex-col gap-5 font-serif text-2xl text-wine-900">
+                <Link to="/">Home</Link>
+                <Link to="/shop">Shop all</Link>
+                <Link to="/how-to-order">How to order</Link>
+                <Link to="/policies">Shipping & returns</Link>
+              </nav>
+              {categories.length > 0 && (
+                <>
+                  <p className="mt-10 mb-3 text-xs font-medium uppercase tracking-[0.25em] text-muted">Categories</p>
+                  <div className="flex flex-col gap-3">
+                    {categories.map((c) => (
+                      <Link key={c.id} to={`/shop/${c.slug}`} className="text-ink">
+                        {c.name}
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
-            <nav className="flex flex-col gap-5 font-serif text-2xl text-wine-900">
-              <Link to="/">Home</Link>
-              <Link to="/shop">Shop all</Link>
-              <Link to="/how-to-order">How to order</Link>
-              <Link to="/policies">Shipping & returns</Link>
-            </nav>
-            {categories.length > 0 && (
-              <>
-                <p className="mt-10 mb-3 text-xs font-medium uppercase tracking-[0.25em] text-muted">Categories</p>
-                <div className="flex flex-col gap-3">
-                  {categories.map((c) => (
-                    <Link key={c.id} to={`/shop/${c.slug}`} className="text-ink">
-                      {c.name}
-                    </Link>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </header>
   )
 }
