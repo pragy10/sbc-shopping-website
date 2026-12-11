@@ -1,22 +1,21 @@
-// Monogram: "SB" in an elegant serif inside a fine antique-gold ring.
+// Monogram: a staggered "SB" (S raised, B lowered) in an elegant serif inside a fine antique-gold ring.
 export function Monogram({ className = 'h-10 w-10', light = false }) {
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
       <circle cx="50" cy="50" r="46" fill="none" stroke="#a6803d" strokeWidth="1.6" />
       <circle cx="50" cy="50" r="41" fill="none" stroke="#a6803d" strokeWidth="0.6" />
-      <text
-        x="50"
-        y="62"
-        textAnchor="middle"
+      {/* Staggered letters: S sits high on the left, B low on the right. */}
+      <g
         fontFamily="'Cormorant Garamond', Georgia, serif"
         fontStyle="italic"
         fontWeight="600"
-        fontSize="40"
+        fontSize="42"
         fill={light ? '#f4ecdf' : '#5c1a2e'}
-        letterSpacing="-1"
+        textAnchor="middle"
       >
-        SB
-      </text>
+        <text x="39" y="52">S</text>
+        <text x="61" y="72">B</text>
+      </g>
     </svg>
   )
 }

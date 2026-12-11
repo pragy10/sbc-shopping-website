@@ -17,7 +17,9 @@ def monogram(size, bg=IVORY, letters=WINE, ring=True):
         d.ellipse([c - r1, c - r1, c + r1, c + r1], outline=GOLD, width=max(2, s // 90))
         d.ellipse([c - r2, c - r2, c + r2, c + r2], outline=GOLD, width=max(1, s // 260))
     f = ImageFont.truetype(ITALIC, int(s * 0.36))
-    d.text((s / 2, s / 2 + s * 0.02), "SB", font=f, fill=letters, anchor="mm")
+    # Staggered letters: S raised on the left, B lowered on the right.
+    d.text((s * 0.40, s * 0.45), "S", font=f, fill=letters, anchor="mm")
+    d.text((s * 0.60, s * 0.59), "B", font=f, fill=letters, anchor="mm")
     return img.resize((size, size), Image.LANCZOS)
 
 
