@@ -20,7 +20,15 @@ import { isVideo, pairVideos, uploadVideo, useVideoReady } from './videos.js'
 
 const MAX_BATCH = 60
 const CONCURRENCY = 2
-const KEEP_DONE_MS = 3 * 24 * 3600 * 1000
+// Each visit to this page starts clean: finished photos (their drafts now live on Review)
+// are cleared when you leave, and anything deleted or published on Review is dropped.
+// Only unfinished or failed uploads carry over. A reload keeps this visit's list.
+const SESSION_KEY = 'sbc-batch-visit'
+const visitId = () => {
+  let v = sessionStorage.getItem(SESSION_KEY)
+  if (!v) sessionStorage.setItem(SESSION_KEY, (v = String(Date.now())))
+  return v
+}
 const PREFIX = 'batch:'
 const ACTIVE = ['waiting', 'uploading', 'reading']
 
@@ -50,6 +58,34 @@ export default function Batch() {
   const videoReady = useVideoReady()
 
   // Updates an item on screen and on disk.
+  // Finished = the photo's draft exists, and all of its videos are attached (or it has none).
+  const finished = (x, all) =>
+    x.kind === 'video'
+      ? x.step === 'done' || (x.step === 'error' && !x.file && !x.upload)
+      : x.step === 'done' && all.filter((v) => v.parentId === x.id).every((v) => finished(v, all))
+
+  const forget = (list) => {
+    if (!list.length) return
+    const gone = new Set(list.map((x) => x.id))
+    for (const id of gone) {
+      itemsRef.current.delete(id)
+      idbDel(PREFIX + id)
+    }
+    setItems((cur) => cur.filter((x) => !gone.has(x.id)))
+  }
+
+  // Drops finished photos whose draft was deleted or published on Review (plus their videos).
+  const syncWithServer = async () => {
+    const all = [...itemsRef.current.values()]
+    if (!all.some((x) => x.step === 'done' && x.kind !== 'video')) return
+    const { drafts } = await api('/api/admin/drafts').catch(() => ({ drafts: null }))
+    if (!drafts) return
+    const pending = new Set(drafts.map((d) => d.id))
+    const stale = all.filter((x) => x.kind !== 'video' && x.step === 'done' && finished(x, all) && !pending.has(x.productId))
+    const staleIds = new Set(stale.map((x) => x.id))
+    forget([...stale, ...all.filter((v) => v.kind === 'video' && staleIds.has(v.parentId))])
+  }
+
   const save = (id, patch) => {
     const cur = itemsRef.current.get(id)
     if (!cur) return
@@ -144,11 +180,12 @@ export default function Batch() {
     ;(async () => {
       const keys = await idbKeys(PREFIX)
       const recs = (await Promise.all(keys.map(idbGet))).filter(Boolean)
-      const now = Date.now()
+      const visit = visitId()
       const keep = []
       for (const r of recs) {
-        if (r.step === 'done' && now - (r.doneAt || 0) > KEEP_DONE_MS) idbDel(PREFIX + r.id)
-        else if (!r.file && !r.upload) idbDel(PREFIX + r.id) // nothing left to recover
+        const fromEarlierVisit = r.visit !== visit && finished(r, recs)
+        const parentGone = r.kind === 'video' && r.parentId && !recs.some((x) => x.id === r.parentId)
+        if (fromEarlierVisit || parentGone || (!r.file && !r.upload && r.step !== 'done')) idbDel(PREFIX + r.id)
         else keep.push({ ...r, step: ACTIVE.includes(r.step) ? 'waiting' : r.step, preview: r.file ? URL.createObjectURL(r.file) : null })
       }
       keep.sort((a, b) => a.createdAt - b.createdAt)
@@ -157,6 +194,7 @@ export default function Batch() {
       setLoaded(true)
       enqueue(keep.filter((x) => x.step === 'waiting').map((x) => x.id))
       if (keep.some((x) => x.step === 'waiting')) toast('Carrying on with unfinished photos')
+      syncWithServer()
 
       const shared = params.get('shared')
       if (shared) {
@@ -166,10 +204,18 @@ export default function Batch() {
       }
     })()
     const onOnline = () => pump()
+    const onVisible = () => document.visibilityState === 'visible' && syncWithServer()
     window.addEventListener('online', onOnline)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       alive.current = false
       window.removeEventListener('online', onOnline)
+      document.removeEventListener('visibilitychange', onVisible)
+      // Leaving the page: finished photos are done with here (they're on Review now).
+      const all = [...itemsRef.current.values()]
+      const done = all.filter((x) => x.kind !== 'video' && finished(x, all))
+      const doneIds = new Set(done.map((x) => x.id))
+      for (const x of [...done, ...all.filter((v) => v.kind === 'video' && (doneIds.has(v.parentId) || finished(v, all)))]) idbDel(PREFIX + x.id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -185,7 +231,7 @@ export default function Batch() {
     const now = Date.now()
     const ids = files.map(() => uuid())
     const added = files.map((file, i) => {
-      const base = { id: ids[i], file, name: file.name, step: 'waiting', createdAt: now + i }
+      const base = { id: ids[i], file, name: file.name, step: 'waiting', createdAt: now + i, visit: visitId() }
       if (!isVideo(file)) return { ...base, preview: URL.createObjectURL(file), categoryId: categoryId || null }
       const p = pairs.get(i)
       return p == null
