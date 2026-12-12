@@ -9,8 +9,8 @@ WHATSAPP_NUMBER = "917305559891"
 SITE_NAME = "Sai Beads Corner"
 # Product videos in Backblaze B2 (see DEPLOY.md). Leave empty until B2 is set up.
 # The keys go in Cloudflare secrets B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY, never in this file.
-B2_BUCKET = ""
-B2_ENDPOINT = ""
+B2_BUCKET = "your-bucket"
+B2_ENDPOINT = "s3.xxx.backblazeb2.com"
 
 [[d1_databases]]
 binding = "DB"
