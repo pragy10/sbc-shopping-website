@@ -53,7 +53,6 @@ function Hero({ products }) {
 function Categories({ categories, products }) {
   const tiles = categories
     .map((c) => ({ ...c, cover: products.find((p) => p.category_id === c.id && p.images[0])?.images[0].thumb }))
-    .filter((c) => c.cover || products.length === 0)
   if (!tiles.length) return null
   return (
     <section className="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
@@ -74,6 +73,22 @@ function Categories({ categories, products }) {
       </div>
     </section>
   )
+}
+
+// One short row per category (Bangles, Sets…) that has pieces, each with a "View all" link.
+function CategoryRows({ categories, products }) {
+  const rows = categories
+    .map((c) => ({ ...c, items: products.filter((p) => p.category_id === c.id).slice(0, 4) }))
+    .filter((c) => c.items.length)
+  return rows.map((c) => (
+    <section key={c.id} className="mx-auto max-w-6xl px-4 pt-20 sm:px-6">
+      <SectionTitle eyebrow="Collection" title={c.name} />
+      <ProductGrid products={c.items} />
+      <div className="mt-10 text-center">
+        <Link to={`/shop/${c.slug}`} className="btn btn-outline">View all {c.name.toLowerCase()}</Link>
+      </div>
+    </section>
+  ))
 }
 
 // A few recent reviews, with a link to the full Reviews page. Hidden until there are some.
@@ -146,6 +161,8 @@ export default function Home() {
           <p className="text-center text-muted">New pieces are coming soon.</p>
         )}
       </section>
+
+      {!loading && !error && <CategoryRows categories={categories} products={products} />}
 
       <section className="mx-auto max-w-6xl px-4 pt-20 sm:px-6">
         <div className="border-y border-line bg-blush-50 px-5 py-14 sm:px-10">

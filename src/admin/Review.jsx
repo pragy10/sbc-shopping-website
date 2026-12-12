@@ -92,7 +92,6 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
             <input
               type="checkbox"
               checked={selected}
-              disabled={!canApprove}
               onChange={(e) => onSelect(d.id, e.target.checked)}
               className="h-5 w-5 accent-wine"
               aria-label={`Select ${name || 'draft'}`}
@@ -195,6 +194,7 @@ export default function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [drafts, edits],
   )
+  const picked = (drafts || []).filter((d) => selected.has(d.id))
   const chosen = approvable.filter((d) => selected.has(d.id))
   const ready = approvable.filter((d) => d.price_breakdown?.status === 'ready')
 
@@ -232,12 +232,27 @@ export default function Review() {
     }
   }
 
-  const allChosen = approvable.length > 0 && chosen.length === approvable.length
+  const allChosen = drafts?.length > 0 && picked.length === drafts.length
+
+  const deleteMany = async () => {
+    if (!picked.length) return
+    if (!window.confirm(`Delete ${picked.length} draft${picked.length === 1 ? '' : 's'} and their photos? This can't be undone.`)) return
+    setBusy(true)
+    try {
+      const r = await withRetry(() => api('/api/admin/drafts/bulk', { method: 'POST', body: { action: 'delete', ids: picked.map((d) => d.id) } }))
+      drop(picked.map((d) => d.id))
+      toast(`${r.deleted.length} deleted`)
+    } catch (e) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <>
       <TopBar back title="Review drafts" right={drafts && <span className="text-xs text-muted">{drafts.length} waiting</span>} />
-      <div className="mx-auto max-w-lg px-4 pt-4 pb-24">
+      <div className={`mx-auto max-w-lg px-4 pt-4 ${picked.length ? 'pb-52' : 'pb-24'}`}>
         {!drafts ? (
           <div className="flex justify-center py-20 text-wine"><Spinner className="h-8 w-8" /></div>
         ) : drafts.length === 0 ? (
@@ -249,11 +264,11 @@ export default function Review() {
         ) : (
           <>
             <p className="mb-3 text-sm text-muted">
-              Tick the ones that look right and publish them together, or approve one at a time. Tap Fix to edit everything by hand. Drafts stay hidden until approved.
+              Tick drafts to publish or delete them together, or approve one at a time. Tap Fix to edit everything by hand. Drafts stay hidden until approved.
             </p>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setSelected(allChosen ? new Set() : new Set(approvable.map((d) => d.id)))}
+                onClick={() => setSelected(allChosen ? new Set() : new Set(drafts.map((d) => d.id)))}
                 className="rounded-full border border-line bg-white px-4 py-2 text-sm"
               >
                 {allChosen ? 'Unselect all' : 'Select all'}
@@ -286,15 +301,29 @@ export default function Review() {
           </>
         )}
       </div>
-      {chosen.length > 0 && (
+      {picked.length > 0 && (
         <div className="pb-safe fixed inset-x-0 bottom-20 z-20 px-4">
-          <button
-            onClick={() => approveMany(chosen)}
-            disabled={busy}
-            className="mx-auto flex w-full max-w-lg items-center justify-center gap-2 rounded-full bg-wine py-4 font-medium text-white shadow-lg shadow-wine/30 disabled:opacity-60"
-          >
-            {busy && <Spinner />} Approve & publish {chosen.length} selected
-          </button>
+          <div className="mx-auto max-w-lg space-y-2 rounded-2xl border border-line bg-paper/95 p-3 shadow-lg backdrop-blur">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">{picked.length} selected</span>
+              <button onClick={() => setSelected(new Set())} className="text-xs text-muted underline">Clear</button>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={deleteMany} disabled={busy} className="rounded-full border border-red-300 px-5 py-3.5 text-sm text-red-600 disabled:opacity-50">
+                Delete
+              </button>
+              <button
+                onClick={() => approveMany(chosen)}
+                disabled={busy || !chosen.length}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3.5 font-medium text-white shadow-lg shadow-wine/30 disabled:opacity-60"
+              >
+                {busy && <Spinner />} Approve & publish {chosen.length}
+              </button>
+            </div>
+            {chosen.length < picked.length && (
+              <p className="text-center text-xs text-amber-800">{picked.length - chosen.length} selected still need a name or price before publishing</p>
+            )}
+          </div>
         </div>
       )}
     </>

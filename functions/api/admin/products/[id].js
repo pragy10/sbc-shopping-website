@@ -1,3 +1,4 @@
+import { json, error, PRODUCT_SELECT, imagesFor, shapeProduct, readProductInput, slugify } from '../../../_lib/util.js'
 import { photos } from '../../../_lib/photos.js'
 import { readVideos, videosFor, insertVideos, deleteVideos, validVideoKey } from '../../../_lib/videos.js'
 
@@ -8,7 +9,6 @@ async function deleteFiles(env, keys) {
   if (pics.length) await photos(env).delete(pics)
   if (vids.length) await deleteVideos(env, vids)
 }
-import { json, error, PRODUCT_SELECT, imagesFor, shapeProduct, readProductInput, slugify } from '../../../_lib/util.js'
 
 async function load(env, id) {
   const row = await env.DB.prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).bind(id).first()
