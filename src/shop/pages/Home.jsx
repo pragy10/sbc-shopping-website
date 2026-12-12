@@ -53,6 +53,7 @@ function Hero({ products }) {
 function Categories({ categories, products }) {
   const tiles = categories
     .map((c) => ({ ...c, cover: products.find((p) => p.category_id === c.id && p.images[0])?.images[0].thumb }))
+    .filter((c) => c.cover) // only categories that have at least one piece with a photo
   if (!tiles.length) return null
   return (
     <section className="mx-auto max-w-6xl px-4 pt-16 sm:px-6">

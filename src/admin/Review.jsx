@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
-import { inputClass, Spinner, useToast } from './ui.jsx'
+import { inputClass, Spinner, useToast, useLongPress } from './ui.jsx'
 import { lsGet, lsSet, uuid, withRetry } from './persist.js'
 import { isVideo, uploadVideo, useVideoReady } from './videos.js'
 import VideoPicker from './VideoPicker.jsx'
@@ -51,6 +51,7 @@ function useDraftVideos(d) {
 function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApproved, onDeleted, videoReady }) {
   const toast = useToast()
   const vids = useDraftVideos(d)
+  const press = useLongPress(() => onSelect(d.id, !selected))
   const b = d.price_breakdown || { status: 'none', steps: [], warnings: [] }
   const [busy, setBusy] = useState(false)
   const [big, setBig] = useState(false)
@@ -85,8 +86,8 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
     <li className={`overflow-hidden rounded-2xl bg-white shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
       <div className="flex gap-3 p-3">
         <div className="relative shrink-0">
-          <button onClick={() => setBig(!big)} aria-label="Enlarge photo">
-            <img src={d.images[0]?.thumb} alt="" className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
+ <button {...press} onClick={() => setBig(!big)} aria-label="Enlarge photo (long-press to select)">
+            <img src={d.images[0]?.thumb} alt="" draggable={false} className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
           </button>
           <label className="absolute top-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/95 shadow">
             <input

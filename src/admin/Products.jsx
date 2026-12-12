@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { api } from '../lib/api.js'
 import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
-import { STATUS, Spinner, useToast, inputClass } from './ui.jsx'
+import { STATUS, Spinner, useToast, inputClass, useLongPress } from './ui.jsx'
 import { lsGet, lsSet } from './persist.js'
 import AiUsage, { useAiUsage } from './AiUsage.jsx'
 
@@ -37,13 +37,14 @@ function Check({ on }) {
 }
 
 // One product in the icon and gallery views. In select mode a tap ticks it instead of opening it.
-function Tile({ p, view, selecting, selected, onToggle }) {
+function Tile({ p, view, selecting, selected, onToggle, onLongPress }) {
   const s = STATUS[p.status]
+  const press = useLongPress(() => onLongPress(p.id))
   const img = view === 'gallery' ? p.images[0]?.url || p.images[0]?.thumb : p.images[0]?.thumb
   const body = (
     <>
       <div className={`relative overflow-hidden bg-blush-100 ${view === 'gallery' ? 'aspect-[4/5] rounded-2xl' : view === 'large' ? 'aspect-square rounded-xl' : 'aspect-square rounded-lg'}`}>
-        {img && <img src={img} alt="" loading="lazy" className={`h-full w-full ${view === 'gallery' ? 'object-contain bg-white' : 'object-cover'} ${p.status === 'hidden' ? 'opacity-50' : ''}`} />}
+         {img && <img src={img} alt="" draggable={false} loading="lazy" className={`h-full w-full ${view === 'gallery' ? 'object-contain bg-white' : 'object-cover'} ${p.status === 'hidden' ? 'opacity-50' : ''}`} />}
         {selecting && <span className="absolute top-1.5 left-1.5"><Check on={selected} /></span>}
         {p.status !== 'active' && view !== 'small' && (
           <span className={`absolute top-1.5 right-1.5 rounded-full px-2 py-0.5 text-[0.62rem] font-medium ${s.className}`}>{s.label}</span>
@@ -62,7 +63,7 @@ function Tile({ p, view, selecting, selected, onToggle }) {
     </>
   )
   return (
-    <li className={selected ? 'rounded-xl ring-2 ring-wine ring-offset-2 ring-offset-paper' : ''}>
+    <li {...press} className={selected ? 'rounded-xl ring-2 ring-wine ring-offset-2 ring-offset-paper' : ''}>
       {selecting ? (
         <button onClick={() => onToggle(p.id)} className="block w-full" aria-pressed={selected} aria-label={`Select ${p.name}`}>{body}</button>
       ) : (
@@ -72,18 +73,19 @@ function Tile({ p, view, selecting, selected, onToggle }) {
   )
 }
 
-function Row({ p, onStatus, onDelete, selecting, selected, onToggle }) {
+function Row({ p, onStatus, onDelete, selecting, selected, onToggle, onLongPress }) {
   const [menu, setMenu] = useState(false)
+  const press = useLongPress(() => onLongPress(p.id))
   const s = STATUS[p.status]
   return (
-    <li className={`relative flex items-center gap-3 rounded-2xl bg-white p-2.5 shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
+    <li {...press} className={`relative flex items-center gap-3 rounded-2xl bg-white p-2.5 shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
       {selecting && (
         <button onClick={() => onToggle(p.id)} className="absolute inset-0 z-[1] flex items-center justify-end pr-4" aria-pressed={selected} aria-label={`Select ${p.name}`}>
           <Check on={selected} />
         </button>
       )}
       <Link to={`/edit/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <img src={p.images[0]?.thumb} alt="" className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
+        <img src={p.images[0]?.thumb} alt="" draggable={false} className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
         <div className="min-w-0">
           <p className="truncate font-medium text-ink">
             {p.group && <span className="mr-1.5 rounded bg-gold-100 px-1.5 py-0.5 text-[0.68rem] font-semibold text-gold">{p.group.code}</span>}
@@ -203,6 +205,13 @@ export default function Products({ onLogout }) {
       n.has(id) ? n.delete(id) : n.add(id)
       return n
     })
+  // Long press: start selecting with this product (or tick/untick it if already selecting).
+  const longPress = (id) => {
+    if (!selecting) {
+      setSelecting(true)
+      setSelected(new Set([id]))
+    } else toggle(id)
+  }
   const stopSelecting = () => {
     setSelecting(false)
     setSelected(new Set())
@@ -407,7 +416,7 @@ export default function Products({ onLogout }) {
                 <button onClick={stopSelecting} className="px-2 py-2 text-xs text-muted">Done</button>
               </div>
             ) : (
-              <button onClick={() => setSelecting(true)} className="rounded-full border border-wine px-4 py-2 text-sm text-wine">Select</button>
+              <button onClick={() => setSelecting(true)} title="Or long-press a product" className="rounded-full border border-wine px-4 py-2 text-sm text-wine">Select</button>
             )}
           </div>
         )}
@@ -425,13 +434,13 @@ export default function Products({ onLogout }) {
             {view === 'list' ? (
               <ul className="mt-4 space-y-2">
                 {shown.map((p) => (
-                  <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} />
+                  <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} onLongPress={longPress} />
                 ))}
               </ul>
             ) : (
               <ul className={`mt-4 ${GRID[view]}`}>
                 {shown.map((p) => (
-                  <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} />
+                  <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} onLongPress={longPress} />
                 ))}
               </ul>
             )}
