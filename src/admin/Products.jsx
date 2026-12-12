@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { api } from '../lib/api.js'
 import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
-import { STATUS, Spinner, useToast, inputClass, useLongPress } from './ui.jsx'
+import { STATUS, Spinner, useToast } from './ui.jsx'
+import { useGallerySelect, SelectTick, SelectHeader, SelectActions } from './selection.jsx'
 import { lsGet, lsSet } from './persist.js'
 import AiUsage, { useAiUsage } from './AiUsage.jsx'
 
@@ -30,22 +32,16 @@ const GRID = {
   gallery: 'grid grid-cols-1 gap-5 sm:grid-cols-2',
 }
 
-function Check({ on }) {
-  return (
-    <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs shadow ${on ? 'border-wine bg-wine text-white' : 'border-white bg-white/80 text-transparent'}`}>✓</span>
-  )
-}
-
-// One product in the icon and gallery views. In select mode a tap ticks it instead of opening it.
-function Tile({ p, view, selecting, selected, onToggle, onLongPress }) {
+// One product in the icon and gallery views. Selection (long-press, drag, tap) is handled by useGallerySelect.
+function Tile({ p, view, selecting, selected }) {
   const s = STATUS[p.status]
-  const press = useLongPress(() => onLongPress(p.id))
   const img = view === 'gallery' ? p.images[0]?.url || p.images[0]?.thumb : p.images[0]?.thumb
   const body = (
     <>
       <div className={`relative overflow-hidden bg-blush-100 ${view === 'gallery' ? 'aspect-[4/5] rounded-2xl' : view === 'large' ? 'aspect-square rounded-xl' : 'aspect-square rounded-lg'}`}>
          {img && <img src={img} alt="" draggable={false} loading="lazy" className={`h-full w-full ${view === 'gallery' ? 'object-contain bg-white' : 'object-cover'} ${p.status === 'hidden' ? 'opacity-50' : ''}`} />}
-        {selecting && <span className="absolute top-1.5 left-1.5"><Check on={selected} /></span>}
+        {selecting && <SelectTick on={selected} className="absolute top-1.5 left-1.5" />}
+        {selected && <span className="pointer-events-none absolute inset-0 bg-wine/15" />}
         {p.status !== 'active' && view !== 'small' && (
           <span className={`absolute top-1.5 right-1.5 rounded-full px-2 py-0.5 text-[0.62rem] font-medium ${s.className}`}>{s.label}</span>
         )}
@@ -63,28 +59,24 @@ function Tile({ p, view, selecting, selected, onToggle, onLongPress }) {
     </>
   )
   return (
-    <li {...press} className={selected ? 'rounded-xl ring-2 ring-wine ring-offset-2 ring-offset-paper' : ''}>
-      {selecting ? (
-        <button onClick={() => onToggle(p.id)} className="block w-full" aria-pressed={selected} aria-label={`Select ${p.name}`}>{body}</button>
-      ) : (
-        <Link to={`/edit/${p.id}`} className="block">{body}</Link>
-      )}
+    <li data-sel-id={p.id} aria-selected={selecting ? selected : undefined} className={`select-none transition-transform ${selected ? 'scale-[0.94]' : ''}`} style={{ WebkitTouchCallout: 'none' }}>
+      <Link to={`/edit/${p.id}`} draggable={false} className="block">{body}</Link>
     </li>
   )
 }
 
-function Row({ p, onStatus, onDelete, selecting, selected, onToggle, onLongPress }) {
+function Row({ p, onStatus, onDelete, selecting, selected }) {
   const [menu, setMenu] = useState(false)
-  const press = useLongPress(() => onLongPress(p.id))
   const s = STATUS[p.status]
   return (
-    <li {...press} className={`relative flex items-center gap-3 rounded-2xl bg-white p-2.5 shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
-      {selecting && (
-        <button onClick={() => onToggle(p.id)} className="absolute inset-0 z-[1] flex items-center justify-end pr-4" aria-pressed={selected} aria-label={`Select ${p.name}`}>
-          <Check on={selected} />
-        </button>
-      )}
-      <Link to={`/edit/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+    <li
+      data-sel-id={p.id}
+      aria-selected={selecting ? selected : undefined}
+      style={{ WebkitTouchCallout: 'none' }}
+      className={`relative flex select-none items-center gap-3 rounded-2xl p-2.5 shadow-sm ${selected ? 'bg-wine/10 ring-2 ring-wine' : 'bg-white'}`}
+    >
+      {selecting && <SelectTick on={selected} className="shrink-0 border-line" />}
+      <Link to={`/edit/${p.id}`} draggable={false} className="flex min-w-0 flex-1 items-center gap-3">
         <img src={p.images[0]?.thumb} alt="" draggable={false} className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
         <div className="min-w-0">
           <p className="truncate font-medium text-ink">
@@ -101,7 +93,7 @@ function Row({ p, onStatus, onDelete, selecting, selected, onToggle, onLongPress
           <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.68rem] font-medium ${s.className}`}>{s.label}</span>
         </div>
       </Link>
-      <button onClick={() => setMenu(!menu)} className={`rounded-full p-2 text-muted ${selecting ? 'invisible' : ''}`} aria-label="More actions">
+      <button data-sel-ignore onClick={() => setMenu(!menu)} className={`rounded-full p-2 text-muted ${selecting ? 'hidden' : ''}`} aria-label="More actions">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
       </button>
       {menu && (
@@ -167,9 +159,8 @@ export default function Products({ onLogout }) {
   }
   const [categories, setCategories] = useState([])
   const [catFilter, setCatFilter] = useState('')
-  const [selecting, setSelecting] = useState(false)
-  const [selected, setSelected] = useState(() => new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [sheet, setSheet] = useState(null) // 'category' | 'status' while choosing a bulk change
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
@@ -199,28 +190,20 @@ export default function Products({ onLogout }) {
     )
   }, [products, filter, q, codeFilter, catFilter])
 
-  const toggle = (id) =>
-    setSelected((s) => {
-      const n = new Set(s)
-      n.has(id) ? n.delete(id) : n.add(id)
-      return n
-    })
-  // Long press: start selecting with this product (or tick/untick it if already selecting).
-  const longPress = (id) => {
-    if (!selecting) {
-      setSelecting(true)
-      setSelected(new Set([id]))
-    } else toggle(id)
+  // Pinch on the grid: fingers apart = bigger tiles, together = smaller (like a gallery app).
+  const SIZES = ['small', 'large', 'gallery']
+  const pinch = (dir) => {
+    const cur = view === 'list' ? 1 : SIZES.indexOf(view)
+    setView(SIZES[Math.max(0, Math.min(SIZES.length - 1, cur + (dir === 'bigger' ? 1 : -1)))])
   }
-  const stopSelecting = () => {
-    setSelecting(false)
-    setSelected(new Set())
-  }
-  const allShownSelected = shown.length > 0 && shown.every((p) => selected.has(p.id))
+  const order = useMemo(() => shown.map((p) => p.id), [shown])
+  const sel = useGallerySelect({ order, onPinch: pinch })
+  const { selecting, selected } = sel
 
   // One change for every ticked product: category, show/hide/sold out, or delete.
   const bulk = async (action, extra, done) => {
     const ids = [...selected]
+    setSheet(null)
     if (!ids.length) return
     if (action === 'delete' && !window.confirm(`Delete ${ids.length} product${ids.length === 1 ? '' : 's'} for good? Their photos are deleted too. This can't be undone.`)) return
     setBulkBusy(true)
@@ -234,7 +217,7 @@ export default function Products({ onLogout }) {
         setProducts((list) => list.map((p) => (set.has(p.id) ? { ...p, category_id: c?.id ?? null, category_name: c?.name ?? null, category_slug: c?.slug ?? null } : p)))
       }
       toast(done(ids.length))
-      stopSelecting()
+      sel.exit()
     } catch (e) {
       toast(e.message, 'error')
       load()
@@ -327,7 +310,7 @@ export default function Products({ onLogout }) {
           </div>
         }
       />
-      <div className={`mx-auto px-4 pt-4 ${view === 'list' ? 'max-w-lg' : 'max-w-4xl'} ${selecting ? 'pb-48' : ''}`}>
+      <div ref={sel.containerRef} className={`mx-auto px-4 pt-4 ${view === 'list' ? 'max-w-lg' : 'max-w-4xl'}`}>
         {pending > 0 && (
           <Link to="/review" className="mb-3 flex items-center justify-between rounded-2xl bg-wine px-4 py-3.5 text-white shadow-sm">
             <span className="text-sm font-medium">{pending} coded photo{pending === 1 ? '' : 's'} waiting for review</span>
@@ -408,16 +391,7 @@ export default function Products({ onLogout }) {
                 </button>
               ))}
             </div>
-            {selecting ? (
-              <div className="flex items-center gap-2">
-                <button onClick={() => setSelected(allShownSelected ? new Set() : new Set(shown.map((p) => p.id)))} className="rounded-full bg-white px-3 py-2 text-xs">
-                  {allShownSelected ? 'Unselect all' : `Select all ${shown.length}`}
-                </button>
-                <button onClick={stopSelecting} className="px-2 py-2 text-xs text-muted">Done</button>
-              </div>
-            ) : (
-              <button onClick={() => setSelecting(true)} title="Or long-press a product" className="rounded-full border border-wine px-4 py-2 text-sm text-wine">Select</button>
-            )}
+            <button data-sel-ignore onClick={() => sel.enter()} title="Or long-press a product" className="rounded-full border border-wine px-4 py-2 text-sm text-wine">Select</button>
           </div>
         )}
 
@@ -434,74 +408,78 @@ export default function Products({ onLogout }) {
             {view === 'list' ? (
               <ul className="mt-4 space-y-2">
                 {shown.map((p) => (
-                  <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} onLongPress={longPress} />
+                  <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} />
                 ))}
               </ul>
             ) : (
               <ul className={`mt-4 ${GRID[view]}`}>
                 {shown.map((p) => (
-                  <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} onToggle={toggle} onLongPress={longPress} />
+                  <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} />
                 ))}
               </ul>
             )}
             {!shown.length && <p className="py-10 text-center text-sm text-muted">Nothing matches.</p>}
+            {shown.length > 1 && !selecting && (
+              <p className="py-6 text-center text-xs text-muted">Tip: long-press a product to select, then drag across others. Pinch to resize.</p>
+            )}
           </>
         )}
       </div>
 
-      {selecting && (
-        <div className="pb-safe fixed inset-x-0 bottom-20 z-20 px-4">
-          <div className="mx-auto max-w-lg space-y-2 rounded-2xl border border-line bg-paper/95 p-3 shadow-lg backdrop-blur">
-            <p className="text-sm font-medium">{selected.size ? `${selected.size} selected` : 'Tap products to select them'}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value=""
-                disabled={bulkBusy || !selected.size}
-                onChange={(e) => {
-                  const v = e.target.value
-                  if (!v) return
-                  const id = v === 'none' ? '' : v
-                  const name = categories.find((c) => String(c.id) === v)?.name || 'no category'
-                  bulk('category', { category_id: id }, (n) => `${n} moved to ${name}`)
-                }}
-                className={`${inputClass} py-2.5 text-sm disabled:opacity-50`}
-                aria-label="Set category"
-              >
-                <option value="">Set category…</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                <option value="none">No category</option>
-              </select>
-              <select
-                value=""
-                disabled={bulkBusy || !selected.size}
-                onChange={(e) => {
-                  const v = e.target.value
-                  if (v) bulk('status', { status: v }, (n) => `${n} ${v === 'active' ? 'now visible' : v === 'hidden' ? 'hidden' : 'marked sold out'}`)
-                }}
-                className={`${inputClass} py-2.5 text-sm disabled:opacity-50`}
-                aria-label="Show or hide"
-              >
-                <option value="">Show / hide…</option>
-                <option value="active">Show in shop</option>
-                <option value="hidden">Hide from shop</option>
-                <option value="soldout">Mark sold out</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => bulk('delete', {}, (n) => `${n} deleted`)}
-                disabled={bulkBusy || !selected.size}
-                className="flex-1 rounded-full border border-red-300 py-3 text-sm text-red-600 disabled:opacity-40"
-              >
-                Delete
-              </button>
-              <button onClick={stopSelecting} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3 text-sm font-medium text-white">
-                {bulkBusy && <Spinner className="h-4 w-4" />} Done
-              </button>
-            </div>
-          </div>
+      <SelectHeader sel={sel} />
+      <SelectActions sel={sel}>
+        <div className="grid grid-cols-3 gap-1">
+          {[
+            ['category', 'Category', <path key="c" d="M3.5 12.5V5a1.5 1.5 0 0 1 1.5-1.5h7.5l8 8-9 9-8-8z" strokeLinejoin="round" />],
+            ['status', 'Show / hide', <path key="s" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />],
+            ['delete', 'Delete', <path key="d" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" strokeLinejoin="round" />],
+          ].map(([k, label, icon]) => (
+            <button
+              key={k}
+              disabled={bulkBusy || !selected.size}
+              onClick={() => (k === 'delete' ? bulk('delete', {}, (n) => `${n} deleted`) : setSheet(k))}
+              className={`flex flex-col items-center gap-1 rounded-xl py-2 text-xs font-medium disabled:opacity-35 ${k === 'delete' ? 'text-red-600' : 'text-ink'}`}
+            >
+              {bulkBusy && k === 'delete' ? (
+                <Spinner className="h-6 w-6" />
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7">{icon}</svg>
+              )}
+              {label}
+            </button>
+          ))}
         </div>
-      )}
+      </SelectActions>
+      {sheet &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={() => setSheet(null)}>
+            <div className="pb-safe animate-fade mx-auto w-full max-w-lg rounded-t-3xl bg-paper p-4" onClick={(e) => e.stopPropagation()}>
+              <p className="mb-2 px-2 font-serif text-lg font-semibold">
+                {sheet === 'category' ? `Move ${selected.size} to…` : `${selected.size} product${selected.size === 1 ? '' : 's'}`}
+              </p>
+              <div className="max-h-[60vh] overflow-y-auto">
+                {(sheet === 'category'
+                  ? [...categories.map((c) => [String(c.id), c.name]), ['', 'No category']]
+                  : [['active', 'Show in shop'], ['hidden', 'Hide from shop'], ['soldout', 'Mark sold out']]
+                ).map(([v, label]) => (
+                  <button
+                    key={v || 'none'}
+                    onClick={() =>
+                      sheet === 'category'
+                        ? bulk('category', { category_id: v }, (n) => `${n} moved to ${v ? label : 'no category'}`)
+                        : bulk('status', { status: v }, (n) => `${n} ${v === 'active' ? 'now visible' : v === 'hidden' ? 'hidden' : 'marked sold out'}`)
+                    }
+                    className="block w-full rounded-xl px-3 py-3.5 text-left text-base hover:bg-blush-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => setSheet(null)} className="mt-2 w-full rounded-full border border-line py-3 text-sm">Cancel</button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

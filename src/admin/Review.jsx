@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
-import { inputClass, Spinner, useToast, useLongPress } from './ui.jsx'
+import { inputClass, Spinner, useToast } from './ui.jsx'
+import { useGallerySelect, SelectHeader, SelectActions } from './selection.jsx'
 import { lsGet, lsSet, uuid, withRetry } from './persist.js'
 import { isVideo, uploadVideo, useVideoReady } from './videos.js'
 import VideoPicker from './VideoPicker.jsx'
@@ -51,7 +52,6 @@ function useDraftVideos(d) {
 function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApproved, onDeleted, videoReady }) {
   const toast = useToast()
   const vids = useDraftVideos(d)
-  const press = useLongPress(() => onSelect(d.id, !selected))
   const b = d.price_breakdown || { status: 'none', steps: [], warnings: [] }
   const [busy, setBusy] = useState(false)
   const [big, setBig] = useState(false)
@@ -84,9 +84,9 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
 
   return (
     <li className={`overflow-hidden rounded-2xl bg-white shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
-      <div className="flex gap-3 p-3">
+      <div data-sel-id={d.id} className={`flex select-none gap-3 p-3 ${selected ? 'bg-wine/5' : ''}`} style={{ WebkitTouchCallout: 'none' }}>
         <div className="relative shrink-0">
- <button {...press} onClick={() => setBig(!big)} aria-label="Enlarge photo (long-press to select)">
+          <button onClick={() => setBig(!big)} aria-label="Enlarge photo (long-press to select)">
             <img src={d.images[0]?.thumb} alt="" draggable={false} className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
           </button>
           <label className="absolute top-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/95 shadow">
@@ -160,7 +160,6 @@ export default function Review() {
   const [drafts, setDrafts] = useState(null)
   const [categories, setCategories] = useState([])
   const [edits, setEdits] = useState(() => lsGet(EDITS_KEY, {}))
-  const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
   const videoReady = useVideoReady()
 
@@ -195,21 +194,28 @@ export default function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [drafts, edits],
   )
+  const order = useMemo(() => (drafts || []).map((d) => d.id), [drafts])
+  const sel = useGallerySelect({ order })
+  const { selected, setSelected } = sel
   const picked = (drafts || []).filter((d) => selected.has(d.id))
   const chosen = approvable.filter((d) => selected.has(d.id))
   const ready = approvable.filter((d) => d.price_breakdown?.status === 'ready')
 
-  const select = (id, on) =>
-    setSelected((s) => {
-      const n = new Set(s)
-      on ? n.add(id) : n.delete(id)
-      return n
-    })
+  // Ticking a box starts selection mode (so Back clears it), like long-pressing does.
+  const select = (id, on) => {
+    if (!sel.selecting) sel.enter(on ? [id] : [])
+    else
+      setSelected((s) => {
+        const n = new Set(s)
+        on ? n.add(id) : n.delete(id)
+        return n
+      })
+  }
+  const pick = (ids) => (sel.selecting ? setSelected(new Set(ids)) : sel.enter(ids))
 
   const drop = (ids) => {
     const gone = new Set(ids)
     setDrafts((list) => list.filter((x) => !gone.has(x.id)))
-    setSelected((s) => new Set([...s].filter((id) => !gone.has(id))))
     setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !gone.has(Number(k)))))
   }
 
@@ -224,6 +230,7 @@ export default function Review() {
       })
       const r = await withRetry(() => api('/api/admin/drafts/approve', { method: 'POST', body: { items } }))
       drop(r.approved)
+      if (!r.failed.length) sel.exit()
       if (r.failed.length) toast(`${r.approved.length} published, ${r.failed.length} need a look`, 'error')
       else toast(`${r.approved.length} published`)
     } catch (e) {
@@ -242,6 +249,7 @@ export default function Review() {
     try {
       const r = await withRetry(() => api('/api/admin/drafts/bulk', { method: 'POST', body: { action: 'delete', ids: picked.map((d) => d.id) } }))
       drop(picked.map((d) => d.id))
+      sel.exit()
       toast(`${r.deleted.length} deleted`)
     } catch (e) {
       toast(e.message, 'error')
@@ -253,7 +261,7 @@ export default function Review() {
   return (
     <>
       <TopBar back title="Review drafts" right={drafts && <span className="text-xs text-muted">{drafts.length} waiting</span>} />
-      <div className={`mx-auto max-w-lg px-4 pt-4 ${picked.length ? 'pb-52' : 'pb-24'}`}>
+      <div ref={sel.containerRef} className="mx-auto max-w-lg px-4 pt-4 pb-24">
         {!drafts ? (
           <div className="flex justify-center py-20 text-wine"><Spinner className="h-8 w-8" /></div>
         ) : drafts.length === 0 ? (
@@ -269,14 +277,14 @@ export default function Review() {
             </p>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setSelected(allChosen ? new Set() : new Set(drafts.map((d) => d.id)))}
+                onClick={() => (allChosen ? sel.exit() : pick(drafts.map((d) => d.id)))}
                 className="rounded-full border border-line bg-white px-4 py-2 text-sm"
               >
                 {allChosen ? 'Unselect all' : 'Select all'}
               </button>
               {ready.length > 0 && (
                 <button
-                  onClick={() => setSelected(new Set(ready.map((d) => d.id)))}
+                  onClick={() => pick(ready.map((d) => d.id))}
                   className="rounded-full border border-line bg-white px-4 py-2 text-sm"
                 >
                   Select Ready ({ready.length})
@@ -302,31 +310,24 @@ export default function Review() {
           </>
         )}
       </div>
-      {picked.length > 0 && (
-        <div className="pb-safe fixed inset-x-0 bottom-20 z-20 px-4">
-          <div className="mx-auto max-w-lg space-y-2 rounded-2xl border border-line bg-paper/95 p-3 shadow-lg backdrop-blur">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-medium">{picked.length} selected</span>
-              <button onClick={() => setSelected(new Set())} className="text-xs text-muted underline">Clear</button>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={deleteMany} disabled={busy} className="rounded-full border border-red-300 px-5 py-3.5 text-sm text-red-600 disabled:opacity-50">
-                Delete
-              </button>
-              <button
-                onClick={() => approveMany(chosen)}
-                disabled={busy || !chosen.length}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3.5 font-medium text-white shadow-lg shadow-wine/30 disabled:opacity-60"
-              >
-                {busy && <Spinner />} Approve & publish {chosen.length}
-              </button>
-            </div>
-            {chosen.length < picked.length && (
-              <p className="text-center text-xs text-amber-800">{picked.length - chosen.length} selected still need a name or price before publishing</p>
-            )}
-          </div>
+      <SelectHeader sel={sel} />
+      <SelectActions sel={sel}>
+        <div className="flex gap-2">
+          <button onClick={deleteMany} disabled={busy || !picked.length} className="rounded-full border border-red-300 px-5 py-3.5 text-sm text-red-600 disabled:opacity-40">
+            Delete
+          </button>
+          <button
+            onClick={() => approveMany(chosen)}
+            disabled={busy || !chosen.length}
+            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3.5 font-medium text-white shadow-lg shadow-wine/30 disabled:opacity-50"
+          >
+            {busy && <Spinner />} Approve & publish {chosen.length}
+          </button>
         </div>
-      )}
+        {chosen.length < picked.length && (
+          <p className="pt-1.5 text-center text-xs text-amber-800">{picked.length - chosen.length} selected still need a name or price before publishing</p>
+        )}
+      </SelectActions>
     </>
   )
 }

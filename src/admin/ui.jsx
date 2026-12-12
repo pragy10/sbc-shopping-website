@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
 
 const ToastContext = createContext(() => {})
 export const useToast = () => useContext(ToastContext)
@@ -59,44 +59,3 @@ export function Spinner({ className = 'h-5 w-5' }) {
   )
 }
 
-// Long-press to start selecting, like a phone's gallery app.
-// Returns props to spread on the pressable element. A long press calls onLongPress
-// (with a short vibration) and swallows the tap that would follow, so the item doesn't open.
-export function useLongPress(onLongPress, ms = 450) {
-  const timer = useRef(null)
-  const start = useRef(null)
-  const fired = useRef(false)
-  const cancel = () => {
-    clearTimeout(timer.current)
-    timer.current = null
-  }
-  return {
-    onPointerDown: (e) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      fired.current = false
-      start.current = { x: e.clientX, y: e.clientY }
-      cancel()
-      timer.current = setTimeout(() => {
-        fired.current = true
-        navigator.vibrate?.(30)
-        onLongPress()
-      }, ms)
-    },
-    onPointerMove: (e) => {
-      if (!timer.current || !start.current) return
-      if (Math.abs(e.clientX - start.current.x) > 10 || Math.abs(e.clientY - start.current.y) > 10) cancel()
-    },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onPointerLeave: cancel,
-    onContextMenu: (e) => e.preventDefault(), // no "save image" menu on a long press
-    onClickCapture: (e) => {
-      if (fired.current) {
-        e.preventDefault()
-        e.stopPropagation()
-        fired.current = false
-      }
-    },
-    style: { WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' },
-  }
-}
