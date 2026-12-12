@@ -1,32 +1,69 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
 import { inputClass, Spinner, useToast } from './ui.jsx'
+import { lsGet, lsSet, uuid, withRetry } from './persist.js'
+import { isVideo, uploadVideo, useVideoReady } from './videos.js'
+import VideoPicker from './VideoPicker.jsx'
 
 const BADGE = {
   ready: ['Ready', 'bg-emerald-100 text-emerald-800'],
   check: ['Please check', 'bg-amber-100 text-amber-900'],
   none: ['No code found', 'bg-ink/10 text-ink'],
 }
+// Name/price/category edits typed on this screen are kept on the phone until approved,
+// so a reload doesn't lose them.
+const EDITS_KEY = 'sbc-review-edits'
 
-function DraftCard({ d, categories, onApproved, onDeleted }) {
+// Videos on a draft card: uploaded straight away and attached to the draft.
+function useDraftVideos(d) {
   const toast = useToast()
+  const [videos, setVideos] = useState(() => (d.videos || []).map((v) => ({ ...v, localId: v.key, status: 'done' })))
+  const patch = (localId, p) => setVideos((list) => list.map((x) => (x.localId === localId ? { ...x, ...p } : x)))
+  const run = async (item) => {
+    try {
+      const up = await withRetry(() => uploadVideo(item.file, item.vid, (progress) => patch(item.localId, { progress })), { tries: 3 })
+      await withRetry(() => api(`/api/admin/products/${d.id}/videos`, { method: 'POST', body: { key: up.key, mime: up.mime, size: up.size } }))
+      patch(item.localId, { ...up, status: 'done', file: undefined })
+    } catch (e) {
+      patch(item.localId, { status: 'error', error: e.message })
+    }
+  }
+  const add = async (files) => {
+    const items = files.filter(isVideo).map((file) => ({ localId: uuid(), vid: uuid(), file, preview: URL.createObjectURL(file), status: 'uploading' }))
+    setVideos((list) => [...list, ...items])
+    for (const it of items) await run(it)
+  }
+  const retry = (v) => {
+    patch(v.localId, { status: 'uploading', error: null, progress: 0 })
+    run(v)
+  }
+  const remove = async (v) => {
+    if (v.status === 'done' && !window.confirm('Remove this video?')) return
+    setVideos((list) => list.filter((x) => x.localId !== v.localId))
+    if (v.key) await api(`/api/admin/products/${d.id}/videos?key=${encodeURIComponent(v.key)}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'error'))
+  }
+  return { videos, add, retry, remove, uploading: videos.some((v) => v.status === 'uploading') }
+}
+
+function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApproved, onDeleted, videoReady }) {
+  const toast = useToast()
+  const vids = useDraftVideos(d)
   const b = d.price_breakdown || { status: 'none', steps: [], warnings: [] }
-  const [name, setName] = useState(d.name)
-  const [price, setPrice] = useState(d.price ? String(d.price) : '')
-  const [categoryId, setCategoryId] = useState(d.category_id || '')
   const [busy, setBusy] = useState(false)
   const [big, setBig] = useState(false)
+  const { name, price, category_id: categoryId } = edit
   const changed = b.price != null && price !== '' && Number(price) !== Number(b.price)
+  const canApprove = name.trim() && Number(price) > 0 && !vids.uploading
 
   const approve = async () => {
     setBusy(true)
     try {
-      await api(`/api/admin/drafts/${d.id}`, { method: 'POST', body: { name, price, category_id: categoryId || null } })
+      await withRetry(() => api(`/api/admin/drafts/${d.id}`, { method: 'POST', body: { name, price, category_id: categoryId || null } }))
       toast(`${name} is live`)
-      onApproved(d.id)
+      onApproved([d.id])
     } catch (e) {
       toast(e.message, 'error')
       setBusy(false)
@@ -45,11 +82,23 @@ function DraftCard({ d, categories, onApproved, onDeleted }) {
   }
 
   return (
-    <li className="overflow-hidden rounded-2xl bg-white shadow-sm">
+    <li className={`overflow-hidden rounded-2xl bg-white shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
       <div className="flex gap-3 p-3">
-        <button onClick={() => setBig(!big)} className="shrink-0" aria-label="Enlarge photo">
-          <img src={d.images[0]?.thumb} alt="" className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
-        </button>
+        <div className="relative shrink-0">
+          <button onClick={() => setBig(!big)} aria-label="Enlarge photo">
+            <img src={d.images[0]?.thumb} alt="" className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
+          </button>
+          <label className="absolute top-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/95 shadow">
+            <input
+              type="checkbox"
+              checked={selected}
+              disabled={!canApprove}
+              onChange={(e) => onSelect(d.id, e.target.checked)}
+              className="h-5 w-5 accent-wine"
+              aria-label={`Select ${name || 'draft'}`}
+            />
+          </label>
+        </div>
         <div className="min-w-0 flex-1 text-sm">
           <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[b.status]?.[1]}`}>{BADGE[b.status]?.[0]}</span>
           {b.code ? (
@@ -76,20 +125,26 @@ function DraftCard({ d, categories, onApproved, onDeleted }) {
           <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-blush-50 p-2 font-mono text-[0.7rem] text-ink">{d.ai_text}</pre>
         </details>
       )}
+      {videoReady && (
+        <div className="mx-3 mb-2 flex items-center gap-3">
+          <VideoPicker compact videos={vids.videos} ready={videoReady} onAdd={vids.add} onRemove={vids.remove} onRetry={vids.retry} />
+          {vids.videos.length > 0 && d.videos?.length > 0 && <p className="text-[0.7rem] text-muted">Paired automatically. Remove it if it's the wrong video.</p>}
+        </div>
+      )}
       <div className="space-y-2 border-t border-line p-3">
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Name" className={`${inputClass} py-3`} />
+        <input value={name} onChange={(e) => setEdit({ name: e.target.value })} maxLength={120} placeholder="Name" className={`${inputClass} py-3`} />
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Price ₹" className={`${inputClass} py-3`} />
+            <input value={price} onChange={(e) => setEdit({ price: e.target.value })} inputMode="decimal" placeholder="Price ₹" className={`${inputClass} py-3`} />
             {changed && <p className="mt-0.5 text-[0.7rem] text-amber-800">Calculated: {rupees(b.price)}</p>}
           </div>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={`${inputClass} py-3`}>
+          <select value={categoryId || ''} onChange={(e) => setEdit({ category_id: e.target.value })} className={`${inputClass} py-3`}>
             <option value="">No category</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div className="flex items-center gap-2 pt-1">
-          <button onClick={approve} disabled={busy || !name.trim() || !(Number(price) > 0)} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3 text-sm font-medium text-white disabled:opacity-50">
+          <button onClick={approve} disabled={busy || !canApprove} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-wine py-3 text-sm font-medium text-white disabled:opacity-50">
             {busy && <Spinner className="h-4 w-4" />} Approve & publish
           </button>
           <Link to={`/edit/${d.id}`} className="rounded-full border border-wine px-4 py-3 text-sm text-wine">Fix</Link>
@@ -104,7 +159,10 @@ export default function Review() {
   const toast = useToast()
   const [drafts, setDrafts] = useState(null)
   const [categories, setCategories] = useState([])
+  const [edits, setEdits] = useState(() => lsGet(EDITS_KEY, {}))
+  const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
+  const videoReady = useVideoReady()
 
   const load = () => api('/api/admin/drafts').then((d) => setDrafts(d.drafts)).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
@@ -113,16 +171,60 @@ export default function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const drop = (id) => setDrafts((list) => list.filter((x) => x.id !== id))
-  const ready = (drafts || []).filter((d) => d.price_breakdown?.status === 'ready' && d.price > 0)
+  // Saved edits for drafts that no longer exist are dropped.
+  useEffect(() => {
+    if (!drafts) return
+    const ids = new Set(drafts.map((d) => String(d.id)))
+    const kept = Object.fromEntries(Object.entries(edits).filter(([k]) => ids.has(k)))
+    lsSet(EDITS_KEY, kept)
+  }, [edits, drafts])
 
-  const approveReady = async () => {
-    if (!window.confirm(`Publish all ${ready.length} drafts marked Ready, with their suggested names and calculated prices?`)) return
+  const editOf = (d) => ({
+    name: d.name,
+    price: d.price ? String(d.price) : '',
+    category_id: d.category_id || '',
+    ...edits[d.id],
+  })
+  const setEdit = (id) => (patch) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }))
+
+  const approvable = useMemo(
+    () => (drafts || []).filter((d) => {
+      const e = editOf(d)
+      return e.name.trim() && Number(e.price) > 0
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drafts, edits],
+  )
+  const chosen = approvable.filter((d) => selected.has(d.id))
+  const ready = approvable.filter((d) => d.price_breakdown?.status === 'ready')
+
+  const select = (id, on) =>
+    setSelected((s) => {
+      const n = new Set(s)
+      on ? n.add(id) : n.delete(id)
+      return n
+    })
+
+  const drop = (ids) => {
+    const gone = new Set(ids)
+    setDrafts((list) => list.filter((x) => !gone.has(x.id)))
+    setSelected((s) => new Set([...s].filter((id) => !gone.has(id))))
+    setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !gone.has(Number(k)))))
+  }
+
+  const approveMany = async (list) => {
+    if (!list.length) return
+    if (!window.confirm(`Publish ${list.length} product${list.length === 1 ? '' : 's'} with the names and prices shown?`)) return
     setBusy(true)
     try {
-      const r = await api('/api/admin/drafts/approve-ready', { method: 'POST' })
-      toast(`${r.approved} published`)
-      await load()
+      const items = list.map((d) => {
+        const e = editOf(d)
+        return { id: d.id, name: e.name, price: e.price, category_id: e.category_id || null }
+      })
+      const r = await withRetry(() => api('/api/admin/drafts/approve', { method: 'POST', body: { items } }))
+      drop(r.approved)
+      if (r.failed.length) toast(`${r.approved.length} published, ${r.failed.length} need a look`, 'error')
+      else toast(`${r.approved.length} published`)
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -130,10 +232,12 @@ export default function Review() {
     }
   }
 
+  const allChosen = approvable.length > 0 && chosen.length === approvable.length
+
   return (
     <>
       <TopBar back title="Review drafts" right={drafts && <span className="text-xs text-muted">{drafts.length} waiting</span>} />
-      <div className="mx-auto max-w-lg px-4 pt-4">
+      <div className="mx-auto max-w-lg px-4 pt-4 pb-24">
         {!drafts ? (
           <div className="flex justify-center py-20 text-wine"><Spinner className="h-8 w-8" /></div>
         ) : drafts.length === 0 ? (
@@ -145,21 +249,54 @@ export default function Review() {
         ) : (
           <>
             <p className="mb-3 text-sm text-muted">
-              Check the code and price on each photo. Approve to put it in the shop, or tap Fix to edit everything by hand. Drafts stay hidden until approved.
+              Tick the ones that look right and publish them together, or approve one at a time. Tap Fix to edit everything by hand. Drafts stay hidden until approved.
             </p>
-            {ready.length > 1 && (
-              <button onClick={approveReady} disabled={busy} className="mb-3 flex w-full items-center justify-center gap-2 rounded-full border border-wine bg-white py-3 text-sm font-medium text-wine">
-                {busy && <Spinner className="h-4 w-4" />} Approve all {ready.length} marked Ready
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setSelected(allChosen ? new Set() : new Set(approvable.map((d) => d.id)))}
+                className="rounded-full border border-line bg-white px-4 py-2 text-sm"
+              >
+                {allChosen ? 'Unselect all' : 'Select all'}
               </button>
-            )}
+              {ready.length > 0 && (
+                <button
+                  onClick={() => setSelected(new Set(ready.map((d) => d.id)))}
+                  className="rounded-full border border-line bg-white px-4 py-2 text-sm"
+                >
+                  Select Ready ({ready.length})
+                </button>
+              )}
+            </div>
             <ul className="space-y-3">
               {drafts.map((d) => (
-                <DraftCard key={d.id} d={d} categories={categories} onApproved={drop} onDeleted={drop} />
+                <DraftCard
+                  key={d.id}
+                  d={d}
+                  edit={editOf(d)}
+                  setEdit={setEdit(d.id)}
+                  categories={categories}
+                  selected={selected.has(d.id)}
+                  onSelect={select}
+                  onApproved={drop}
+                  onDeleted={(id) => drop([id])}
+                  videoReady={videoReady}
+                />
               ))}
             </ul>
           </>
         )}
       </div>
+      {chosen.length > 0 && (
+        <div className="pb-safe fixed inset-x-0 bottom-20 z-20 px-4">
+          <button
+            onClick={() => approveMany(chosen)}
+            disabled={busy}
+            className="mx-auto flex w-full max-w-lg items-center justify-center gap-2 rounded-full bg-wine py-4 font-medium text-white shadow-lg shadow-wine/30 disabled:opacity-60"
+          >
+            {busy && <Spinner />} Approve & publish {chosen.length} selected
+          </button>
+        </div>
+      )}
     </>
   )
 }

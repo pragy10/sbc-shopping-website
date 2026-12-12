@@ -17,7 +17,7 @@ export async function onRequestGet({ request, env, params }) {
 
   const site = env.SITE_NAME || 'Sai Beads Corner'
   const title = `${product.name} | ${site}`
-  const price = inr(product.price)
+  const price = `${inr(product.price)}${product.discount_label ? ` (${product.discount_label})` : ''}`
   const desc = `${price} · Made to order · ${product.description || product.material || site}`
     .replace(/\s+/g, ' ')
     .slice(0, 200)

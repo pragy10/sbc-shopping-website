@@ -53,6 +53,7 @@ function Header() {
           <NavLink to="/" end className={navClass}>Home</NavLink>
           <NavLink to="/shop" className={navClass}>Shop</NavLink>
           <NavLink to="/how-to-order" className={navClass}>How to order</NavLink>
+          <NavLink to="/reviews" className={navClass}>Reviews</NavLink>
           <NavLink to="/policies" className={navClass}>Shipping & returns</NavLink>
         </nav>
         <button
@@ -85,6 +86,7 @@ function Header() {
                 <Link to="/">Home</Link>
                 <Link to="/shop">Shop all</Link>
                 <Link to="/how-to-order">How to order</Link>
+                <Link to="/reviews">Customer reviews</Link>
                 <Link to="/policies">Shipping & returns</Link>
               </nav>
               {categories.length > 0 && (
@@ -138,6 +140,7 @@ function Footer() {
             <WhatsAppIcon className="h-4 w-4 text-[#25D366]" /> +91 {whatsapp.slice(2, 7)} {whatsapp.slice(7)}
           </a>
           <p className="mt-2 text-sm"><Link to="/how-to-order" className="hover:text-gold">How ordering works</Link></p>
+          <p className="mt-2 text-sm"><Link to="/reviews" className="hover:text-gold">Customer reviews</Link></p>
           <p className="mt-2 text-sm"><Link to="/policies" className="hover:text-gold">Shipping & returns</Link></p>
           <p className="mt-4 text-xs text-white/50">WhatsApp only, please. No calls.</p>
         </div>

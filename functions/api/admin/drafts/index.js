@@ -4,14 +4,16 @@ import { createProduct } from '../../../_lib/products.js'
 import { readImage } from '../../../_lib/vision.js'
 import { priceFromText, rulesFromCodes, suggestName, DEFAULT_RULES } from '../../../_lib/pricing.js'
 import { logUsage } from '../../../_lib/ai-usage.js'
+import { videosFor } from '../../../_lib/videos.js'
 
 // GET /api/admin/drafts: AI drafts waiting for the seller to check.
 export async function onRequestGet({ env }) {
   const { results } = await env.DB.prepare(
     `${PRODUCT_SELECT} WHERE p.review_status = 'pending' ORDER BY p.id`,
   ).all()
-  const imgs = await imagesFor(env.DB, results.map((p) => p.id))
-  return json({ drafts: results.map((p) => shapeProduct(p, imgs.get(p.id), { admin: true })) })
+  const ids = results.map((p) => p.id)
+  const [imgs, vids] = await Promise.all([imagesFor(env.DB, ids), videosFor(env.DB, ids)])
+  return json({ drafts: results.map((p) => ({ ...shapeProduct(p, imgs.get(p.id), { admin: true }), videos: vids.get(p.id) })) })
 }
 
 // POST /api/admin/drafts { image: {key, thumb_key, width, height}, category_id? }
@@ -21,6 +23,13 @@ export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null)
   const im = body?.image
   if (!im || !validKey(im.key) || !validKey(im.thumb_key)) return error(400, 'Missing photo')
+
+  // Safe to retry: if this photo already became a draft (e.g. the reply was lost), return that draft.
+  const clientRef = /^[a-z0-9-]{8,64}$/.test(String(body.client_ref || '')) ? String(body.client_ref) : null
+  if (clientRef) {
+    const done = await env.DB.prepare('SELECT id, code, slug, name, price_breakdown FROM products WHERE client_ref = ?').bind(clientRef).first()
+    if (done) return json({ id: done.id, code: done.code, slug: done.slug, name: done.name, result: JSON.parse(done.price_breakdown || '{}'), repeat: true })
+  }
 
   const obj = await photos(env).get(im.key)
   if (!obj) return error(404, 'Photo not found')
@@ -78,7 +87,7 @@ export async function onRequestPost({ request, env }) {
       status: 'hidden',
       images: [im],
     },
-    { review_status: 'pending', ai_text: readError ? null : text, price_breakdown: result },
+    { review_status: 'pending', ai_text: readError ? null : text, price_breakdown: result, client_ref: clientRef },
   )
   return json({ ...created, name, text, result }, { status: 201 })
 }

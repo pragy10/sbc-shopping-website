@@ -45,6 +45,13 @@ export function readProductInput(body) {
   if (price === null || Number.isNaN(price)) return { error: 'Price must be a number' }
   if (Number.isNaN(compare)) return { error: 'Original price must be a number' }
   const status = ['active', 'hidden', 'soldout'].includes(body.status) ? body.status : 'active'
+  // Discount: blank by default. 'amount' = ₹ off, 'percent' = % off.
+  let discountType = ['amount', 'percent'].includes(body.discount_type) ? body.discount_type : null
+  let discountValue = discountType ? toPrice(body.discount_value) : null
+  if (discountType && (discountValue === null || discountValue === 0)) discountType = discountValue = null
+  if (Number.isNaN(discountValue)) return { error: 'Discount must be a number' }
+  if (discountType === 'percent' && discountValue >= 100) return { error: 'Discount % must be less than 100' }
+  if (discountType === 'amount' && discountValue >= price) return { error: 'Discount must be less than the price' }
   const text = (v, max) => String(v ?? '').trim().slice(0, max)
   const images = Array.isArray(body.images) ? body.images.slice(0, 12) : []
   for (const im of images) {
@@ -55,6 +62,8 @@ export function readProductInput(body) {
       name,
       price,
       compare_price: compare && compare > price ? compare : null,
+      discount_type: discountType,
+      discount_value: discountValue,
       category_id: body.category_id ? Number(body.category_id) || null : null,
       code_group_id: body.code_group_id ? Number(body.code_group_id) || null : null,
       supplier_ref: text(body.supplier_ref, 60),
@@ -78,7 +87,20 @@ const safeJson = (s) => {
 
 export const validKey = (k) => typeof k === 'string' && /^p\/[a-z0-9-]{36}(-t)?\.jpg$/.test(k)
 
+const round2 = (n) => Math.round(n * 100) / 100
+
+// Price after discount, and a short label like "10% off" or "₹150 off".
+export function applyDiscount(price, type, value) {
+  const v = Number(value)
+  if (!type || !(v > 0)) return { final: price, label: null }
+  if (type === 'percent') return { final: round2(price * (1 - v / 100)), label: `${v}% off` }
+  const off = Math.min(v, price)
+  return { final: round2(price - off), label: `₹${off.toLocaleString('en-IN', { maximumFractionDigits: 2 })} off` }
+}
+
 // Shapes a DB row (+ its images) into what the UI expects.
+// For shoppers, `price` is what they pay (after any discount) and `was_price` is shown crossed out.
+// The admin gets the base price plus the discount fields, so they can be edited.
 // Public responses leave out admin-only fields and codes that are hidden from shoppers.
 export function shapeProduct(row, images = [], { admin = false } = {}) {
   // A hidden code still sets the shipping charge; shoppers just don't see its name.
@@ -90,6 +112,8 @@ export function shapeProduct(row, images = [], { admin = false } = {}) {
     name: row.name,
     price: row.price,
     compare_price: row.compare_price,
+    was_price: null,
+    discount_label: null,
     category_id: row.category_id,
     category_slug: row.category_slug ?? null,
     category_name: row.category_name ?? null,
@@ -117,6 +141,17 @@ export function shapeProduct(row, images = [], { admin = false } = {}) {
       width: im.width,
       height: im.height,
     })),
+  }
+  const d = applyDiscount(row.price, row.discount_type, row.discount_value)
+  if (admin) {
+    out.discount_type = row.discount_type ?? null
+    out.discount_value = row.discount_value ?? null
+    out.final_price = d.final
+    out.discount_label = d.label
+  } else {
+    out.price = d.final
+    out.was_price = d.label ? row.price : row.compare_price > d.final ? row.compare_price : null
+    out.discount_label = d.label
   }
   if (admin) {
     out.supplier_ref = row.supplier_ref

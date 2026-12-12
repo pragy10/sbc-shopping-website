@@ -7,6 +7,10 @@ compatibility_date = "2026-12-01"
 # Seller's WhatsApp number in international format, no "+" or spaces.
 WHATSAPP_NUMBER = "917305559891"
 SITE_NAME = "Sai Beads Corner"
+# Product videos in Backblaze B2 (see DEPLOY.md). Leave empty until B2 is set up.
+# The keys go in Cloudflare secrets B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY, never in this file.
+B2_BUCKET = ""
+B2_ENDPOINT = ""
 
 [[d1_databases]]
 binding = "DB"

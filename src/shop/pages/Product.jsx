@@ -10,9 +10,13 @@ import WhatsAppIcon from '../../components/WhatsAppIcon.jsx'
 import NotFound from './NotFound.jsx'
 import BeforeYouOrder from '../BeforeYouOrder.jsx'
 
-function Gallery({ images, name }) {
+function Gallery({ images, videos = [], name }) {
   const [index, setIndex] = useState(0)
   const track = useRef(null)
+  const slides = [
+    ...images.map((im) => ({ kind: 'img', key: im.id ?? im.key, ...im })),
+    ...videos.map((v) => ({ kind: 'video', key: v.key, ...v })),
+  ]
   const go = (i) => {
     setIndex(i)
     const el = track.current
@@ -20,9 +24,15 @@ function Gallery({ images, name }) {
   }
   const onScroll = () => {
     const el = track.current
-    if (el) setIndex(Math.round(el.scrollLeft / el.clientWidth))
+    if (!el) return
+    const i = Math.round(el.scrollLeft / el.clientWidth)
+    setIndex(i)
+    // Pause any video that has scrolled out of view.
+    el.querySelectorAll('video').forEach((v, k) => {
+      if (images.length + k !== i && !v.paused) v.pause()
+    })
   }
-  if (!images.length) return <div className="aspect-square rounded-sm bg-blush-100" />
+  if (!slides.length) return <div className="aspect-square rounded-sm bg-blush-100" />
   return (
     <div>
       <div
@@ -30,27 +40,47 @@ function Gallery({ images, name }) {
         onScroll={onScroll}
         className="no-scrollbar flex aspect-square snap-x snap-mandatory overflow-x-auto rounded-sm bg-white"
       >
-        {images.map((im, i) => (
-          <img
-            key={im.id ?? im.key}
-            src={im.url}
-            alt={i === 0 ? name : `${name}, photo ${i + 1}`}
-            className="h-full w-full shrink-0 snap-center object-contain"
-            loading={i === 0 ? 'eager' : 'lazy'}
-            decoding="async"
-          />
-        ))}
+        {slides.map((s, i) =>
+          s.kind === 'img' ? (
+            <img
+              key={s.key}
+              src={s.url}
+              alt={i === 0 ? name : `${name}, photo ${i + 1}`}
+              className="h-full w-full shrink-0 snap-center object-contain"
+              loading={i === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          ) : (
+            <video
+              key={s.key}
+              src={s.url}
+              controls
+              playsInline
+              preload="metadata"
+              poster={images[0]?.url}
+              aria-label={`${name}, video`}
+              className="h-full w-full shrink-0 snap-center bg-black object-contain"
+            />
+          ),
+        )}
       </div>
-      {images.length > 1 && (
+      {slides.length > 1 && (
         <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
-          {images.map((im, i) => (
+          {slides.map((s, i) => (
             <button
-              key={im.id ?? im.key}
+              key={s.key}
               onClick={() => go(i)}
-              aria-label={`Show photo ${i + 1}`}
-              className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${i === index ? 'border-gold' : 'border-transparent opacity-70'}`}
+              aria-label={s.kind === 'img' ? `Show photo ${i + 1}` : 'Show video'}
+              className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${i === index ? 'border-gold' : 'border-transparent opacity-70'}`}
             >
-              <img src={im.thumb} alt="" className="h-full w-full object-cover" />
+              {s.kind === 'img' ? (
+                <img src={s.thumb} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <>
+                  {images[0] && <img src={images[0].thumb} alt="" className="h-full w-full object-cover brightness-50" />}
+                  <span className="absolute inset-0 flex items-center justify-center bg-wine-900/40 text-xl text-white">▶</span>
+                </>
+              )}
             </button>
           ))}
         </div>
@@ -142,7 +172,7 @@ export default function Product() {
       </nav>
 
       <div className="mx-auto mt-4 grid max-w-6xl gap-8 px-4 sm:px-6 md:grid-cols-2 md:gap-12">
-        <Gallery images={p.images} name={p.name} />
+        <Gallery images={p.images} videos={p.videos} name={p.name} />
 
         <div className="md:pt-4">
           <div className="flex items-start justify-between gap-4">
@@ -155,7 +185,8 @@ export default function Product() {
           </div>
           <p className="mt-3 flex items-baseline gap-3">
             <span className="text-2xl font-semibold text-wine">{rupees(p.price)}</span>
-            {p.compare_price && <span className="text-muted line-through">{rupees(p.compare_price)}</span>}
+            {p.was_price && <span className="text-muted line-through">{rupees(p.was_price)}</span>}
+            {p.discount_label && <span className="rounded-full bg-gold-100 px-2.5 py-0.5 text-xs font-medium text-gold">{p.discount_label}</span>}
           </p>
           {p.group ? (
             <p className="mt-2 text-sm text-ink">

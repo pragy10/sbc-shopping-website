@@ -1,2 +1,6 @@
 ADMIN_PASSWORD=change-me-local
 SESSION_SECRET=local-dev-secret-please-change-0123456789
+
+# Backblaze B2 application key for product videos (optional for local testing)
+B2_APPLICATION_KEY_ID=
+B2_APPLICATION_KEY=

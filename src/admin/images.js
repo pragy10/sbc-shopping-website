@@ -48,16 +48,22 @@ export async function compress(file) {
   return { full: full.blob, thumb: thumb.blob, width: full.w, height: full.h }
 }
 
-export async function uploadPhoto(file) {
+// `id` makes the upload safe to retry: the same id always overwrites the same photo.
+export async function uploadPhoto(file, id) {
   const c = await compress(file)
   const fd = new FormData()
+  if (id) fd.append('id', id)
   fd.append('full', c.full, 'full.jpg')
   fd.append('thumb', c.thumb, 'thumb.jpg')
   fd.append('width', c.width)
   fd.append('height', c.height)
   const res = await fetch('/api/admin/upload', { method: 'POST', body: fd, credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || 'Upload failed')
+  if (!res.ok) {
+    const err = new Error(data.error || 'Upload failed')
+    err.status = res.status
+    throw err
+  }
   return data
 }
 

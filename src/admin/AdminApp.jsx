@@ -11,6 +11,7 @@ import AddChoice from './AddChoice.jsx'
 import Batch from './Batch.jsx'
 import Review from './Review.jsx'
 import Settings from './Settings.jsx'
+import Reviews from './Reviews.jsx'
 import { Monogram } from '../components/Logo.jsx'
 
 function TabBar() {
@@ -42,6 +43,12 @@ function TabBar() {
             </svg>
           </span>
           Add
+        </NavLink>
+        <NavLink to="/reviews" className={tab}>
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7">
+            <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z" strokeLinejoin="round" />
+          </svg>
+          Reviews
         </NavLink>
         <NavLink to="/categories" className={tab}>
           <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -94,6 +101,7 @@ export default function AdminApp() {
             <Route path="add" element={<AddChoice />} />
             <Route path="batch" element={<Batch />} />
             <Route path="review" element={<Review />} />
+            <Route path="reviews" element={<Reviews />} />
             <Route path="settings" element={<Settings onLogout={() => setAuthed(false)} />} />
             <Route path="new" element={<ProductForm />} />
             <Route path="edit/:id" element={<ProductForm />} />

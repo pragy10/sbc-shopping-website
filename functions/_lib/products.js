@@ -11,13 +11,14 @@ export async function createProduct(env, p, review = {}) {
   const { m } = await env.DB.prepare('SELECT COALESCE(MIN(sort_order), 0) AS m FROM products').first()
 
   const row = await env.DB.prepare(
-    `INSERT INTO products (code, slug, name, price, compare_price, category_id, code_group_id, supplier_ref, description, material, care, delivery_days, status, sort_order, review_status, ai_text, price_breakdown)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO products (code, slug, name, price, compare_price, category_id, code_group_id, supplier_ref, description, material, care, delivery_days, status, sort_order, review_status, ai_text, price_breakdown, discount_type, discount_value, client_ref)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
   )
     .bind(
       code, slug, p.name, p.price, p.compare_price ?? null, p.category_id ?? null, p.code_group_id ?? null, p.supplier_ref ?? '',
       p.description ?? '', p.material ?? '', p.care ?? '', p.delivery_days ?? '', p.status, m - 1,
       review.review_status ?? null, review.ai_text ?? null, review.price_breakdown ? JSON.stringify(review.price_breakdown) : null,
+      p.discount_type ?? null, p.discount_value ?? null, review.client_ref ?? null,
     )
     .first()
 

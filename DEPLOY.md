@@ -62,6 +62,32 @@ Buy a domain (Cloudflare Registrar sells them at cost), then go to **Workers & P
 
 On iPhone, open `/admin` in Safari → Share → **Add to Home Screen**, then use **Add photos** inside the app.
 
+## 7. Product videos (Backblaze B2, free 10 GB)
+
+Videos are optional. Until these steps are done, the admin simply shows "Video upload turns on once Backblaze B2 storage is connected".
+
+1. Sign up at backblaze.com (B2 Cloud Storage).
+2. **Buckets → Create a Bucket**: give it a unique name (e.g. `sai-beads-videos`), set it to **Private**. Leave encryption and object lock off.
+   The bucket page shows an **Endpoint** like `s3.us-east-005.backblazeb2.com`.
+3. **Application Keys → Add a New Application Key**: allow access to that one bucket only, type **Read and Write**.
+   Copy the **keyID** and **applicationKey** straight away (the key is shown only once).
+   Don't use the Master Application Key; it doesn't work with this kind of access.
+4. In `wrangler.toml`, fill in the two public settings and commit them:
+   ```toml
+   B2_BUCKET = "sai-beads-videos"
+   B2_ENDPOINT = "s3.us-east-005.backblazeb2.com"
+   ```
+5. In Cloudflare: **Workers & Pages → sai-beads-corner → Settings → Variables and Secrets → Add**, type **Secret**:
+   - `B2_APPLICATION_KEY_ID` = the keyID
+   - `B2_APPLICATION_KEY` = the applicationKey
+   Then redeploy (push to GitHub, or **Deployments → Retry deployment**) so the site picks them up.
+6. For testing on your laptop, put the same two lines in `.dev.vars` (wrangler reads `.env` only when there is no `.dev.vars`).
+7. Create the video table: `npm run db:migrate:local` and `npm run db:migrate:remote`.
+
+Limits: up to 50 MB and 3 videos per product (WhatsApp-sized videos are usually 2–15 MB). Videos go through the site to B2,
+so the keys never reach the phone. Downloads from B2 to Cloudflare are free; B2's free plan also includes 2,500 download
+calls a day, plenty for a small shop.
+
 ## Changing things later
 
 - **WhatsApp number:** `WHATSAPP_NUMBER` in `wrangler.toml` (international format, no `+`), plus `DEFAULT_NUMBER` in `src/lib/whatsapp.js`.
@@ -77,5 +103,6 @@ On iPhone, open `/admin` in Safari → Share → **Add to Home Screen**, then us
 | Functions (API) | 100,000 requests/day | Thousands of visitors a day |
 | D1 (products) | 5 GB, 5M reads/day | Tens of thousands of products |
 | KV (photos) | 1 GB, 1,000 writes and 100,000 reads a day | About 3,000+ photos; about 500 uploads a day. Photos are cached at the edge |
+| Backblaze B2 (videos) | 10 GB, 2,500 download calls a day | About 1,000 short videos |
 
 **Total: ₹0 a month**, plus a domain if you want one.

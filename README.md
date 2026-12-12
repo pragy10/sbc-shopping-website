@@ -43,6 +43,17 @@ All of it fits in Cloudflare's free plan.
   taps **Fix** to edit by hand, or deletes it. Photos with no code, or read when the free limit is used up, need the price typed in.
 - **Free AI meter:** the Products screen shows today's use of the free 10,000 neurons a day (about 10 per photo, so roughly 900 photos a day).
   It resets at 00:00 UTC (5:30 AM in India). The count covers this site's photo reads; Cloudflare's dashboard is the final word.
+- **Review drafts:** tick the drafts that look right (or "Select Ready") and publish them together; fix the rest by hand.
+- **Nothing is lost on reload:** picked photos are saved on the phone (IndexedDB) before upload. After a reload, crash or lost
+  connection, unfinished photos carry on by themselves, and half-filled product forms come back. Uploads and drafts use a
+  per-photo id, so retries never create duplicates.
+- **Discounts:** each product can have ₹ off or % off (blank by default). Shoppers see the new price, the old one crossed out, and the label.
+- **Customer reviews:** the Reviews tab in the admin adds shop-wide reviews (name, city, stars, text, optional photo).
+  They show on the /reviews page and the newest three on the home page.
+- **Videos (optional, needs Backblaze B2, see DEPLOY.md step 7):** add up to 3 videos (50 MB each) on the product form or on a
+  draft card. In **Coded photos** she can pick photos and videos together: each video is paired with the photo saved just before it
+  (WhatsApp saves a product's photo and video one after the other) and attached once that photo's draft exists. She checks the pairs
+  on Review and removes a wrong one with ×. Shoppers see videos as extra slides (▶) in the product gallery.
 - **No code (RS):** tap **+ → No code (RS)** for the normal form where she types the price.
 - **Edit, hide, mark sold out, delete**, **drag to reorder** the shop, and **add or rename categories**.
 - Product codes are given automatically (SBC-001, SBC-002, …). Renaming a product never breaks links that were already shared, because links are matched by their code.

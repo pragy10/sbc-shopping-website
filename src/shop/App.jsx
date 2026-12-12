@@ -7,6 +7,7 @@ import Shop from './pages/Shop.jsx'
 import Product from './pages/Product.jsx'
 import HowToOrder from './pages/HowToOrder.jsx'
 import Policies from './pages/Policies.jsx'
+import Reviews from './pages/Reviews.jsx'
 import NotFound from './pages/NotFound.jsx'
 
 function ScrollToTop() {
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="product/:slug" element={<Product />} />
           <Route path="how-to-order" element={<HowToOrder />} />
           <Route path="policies" element={<Policies />} />
+          <Route path="reviews" element={<Reviews />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

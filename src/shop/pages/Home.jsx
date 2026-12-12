@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useCatalog } from '../catalog.jsx'
 import { ProductGrid, ProductGridSkeleton } from '../ProductCard.jsx'
 import { SectionTitle, Steps, usePageTitle, LoadError } from '../common.jsx'
+import { useReviews, ReviewCard, Stars } from '../reviews.jsx'
 import { Monogram } from '../../components/Logo.jsx'
 import WhatsAppIcon from '../../components/WhatsAppIcon.jsx'
 import { waLink, generalMessage } from '../../lib/whatsapp.js'
@@ -75,6 +76,29 @@ function Categories({ categories, products }) {
   )
 }
 
+// A few recent reviews, with a link to the full Reviews page. Hidden until there are some.
+function HomeReviews() {
+  const { reviews, average, count } = useReviews()
+  if (!reviews.length) return null
+  return (
+    <section className="mx-auto max-w-6xl px-4 pt-20 sm:px-6">
+      <SectionTitle eyebrow="Kind words" title="Loved by our customers">
+        <span className="inline-flex items-center gap-2">
+          <Stars value={average} /> {average} from {count} review{count === 1 ? '' : 's'}
+        </span>
+      </SectionTitle>
+      <div className="grid gap-5 sm:grid-cols-3">
+        {reviews.slice(0, 3).map((r) => (
+          <ReviewCard key={r.id} r={{ ...r, photo: null }} />
+        ))}
+      </div>
+      <div className="mt-8 text-center">
+        <Link to="/reviews" className="btn btn-outline inline-flex">Read all reviews</Link>
+      </div>
+    </section>
+  )
+}
+
 export default function Home() {
   usePageTitle()
   const { loading, error, products, categories, codes, whatsapp, reload } = useCatalog()
@@ -131,6 +155,8 @@ export default function Home() {
           <Steps />
         </div>
       </section>
+
+      <HomeReviews />
 
       <section className="mx-auto max-w-6xl px-4 pt-20 text-center sm:px-6">
         <h2 className="text-3xl">Looking for something special?</h2>

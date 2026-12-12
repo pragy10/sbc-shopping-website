@@ -40,7 +40,8 @@ export default function ProductCard({ product }) {
         <p className="line-clamp-2 font-serif text-[1.15rem] leading-snug text-wine-900 group-hover:text-gold">{product.name}</p>
         <p className="mt-1 flex items-baseline justify-center gap-2">
           <span className="text-sm font-medium tracking-wide text-ink">{rupees(product.price)}</span>
-          {product.compare_price && <span className="text-xs text-muted line-through">{rupees(product.compare_price)}</span>}
+          {product.was_price && <span className="text-xs text-muted line-through">{rupees(product.was_price)}</span>}
+          {product.discount_label && <span className="text-[0.65rem] font-medium uppercase tracking-wide text-gold">{product.discount_label}</span>}
         </p>
       </div>
     </Link>

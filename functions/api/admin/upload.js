@@ -1,5 +1,6 @@
 import { photos } from '../../_lib/photos.js'
 import { json, error, validKey, imgUrl } from '../../_lib/util.js'
+import { validVideoKey, deleteVideos } from '../../_lib/videos.js'
 
 const MAX_FULL = 4 * 1024 * 1024
 const MAX_THUMB = 1024 * 1024
@@ -24,7 +25,9 @@ export async function onRequestPost({ request, env }) {
   const [fullBuf, thumbBuf] = await Promise.all([full.arrayBuffer(), thumb.arrayBuffer()])
   if (!isJpeg(fullBuf) || !isJpeg(thumbBuf)) return error(400, 'Photo must be JPEG')
 
-  const id = crypto.randomUUID()
+  // The phone sends its own id so a retried upload overwrites the same photo instead of making a copy.
+  const given = String(form.get('id') || '')
+  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(given) ? given : crypto.randomUUID()
   const key = `p/${id}.jpg`
   const thumb_key = `p/${id}-t.jpg`
   const meta = { httpMetadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' } }
@@ -43,16 +46,21 @@ export async function onRequestDelete({ request, env }) {
   } catch {
     return error(400, 'Bad request')
   }
-  const keys = (Array.isArray(body.keys) ? body.keys : []).filter(validKey).slice(0, 50)
+  const keys = (Array.isArray(body.keys) ? body.keys : []).filter((k) => validKey(k) || validVideoKey(k)).slice(0, 18) // D1 allows 100 bound values per query
   if (!keys.length) return json({ ok: true })
   const ph = keys.map(() => '?').join(',')
   const { results } = await env.DB.prepare(
-    `SELECT key, thumb_key FROM product_images WHERE key IN (${ph}) OR thumb_key IN (${ph})`,
+    `SELECT key, thumb_key FROM product_images WHERE key IN (${ph}) OR thumb_key IN (${ph})
+     UNION ALL SELECT photo_key, thumb_key FROM reviews WHERE photo_key IN (${ph}) OR thumb_key IN (${ph})
+     UNION ALL SELECT key, key FROM product_videos WHERE key IN (${ph})`,
   )
-    .bind(...keys, ...keys)
+    .bind(...keys, ...keys, ...keys, ...keys, ...keys)
     .all()
   const used = new Set(results.flatMap((r) => [r.key, r.thumb_key]))
   const orphans = keys.filter((k) => !used.has(k))
-  if (orphans.length) await photos(env).delete(orphans)
+  const vids = orphans.filter(validVideoKey)
+  const pics = orphans.filter((k) => !validVideoKey(k))
+  if (pics.length) await photos(env).delete(pics)
+  if (vids.length) await deleteVideos(env, vids)
   return json({ ok: true })
 }

@@ -1,4 +1,5 @@
 import { json, error, PRODUCT_SELECT, imagesFor, shapeProduct, codeFromSlug } from '../../_lib/util.js'
+import { videosFor } from '../../_lib/videos.js'
 
 export async function loadPublicProduct(env, slug) {
   const code = codeFromSlug(slug)
@@ -7,8 +8,8 @@ export async function loadPublicProduct(env, slug) {
     .bind(code)
     .first()
   if (!row) return null
-  const imgs = await imagesFor(env.DB, [row.id])
-  return shapeProduct(row, imgs.get(row.id))
+  const [imgs, vids] = await Promise.all([imagesFor(env.DB, [row.id]), videosFor(env.DB, [row.id])])
+  return { ...shapeProduct(row, imgs.get(row.id)), videos: vids.get(row.id) }
 }
 
 // GET /api/products/:slug

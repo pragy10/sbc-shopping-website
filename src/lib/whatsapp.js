@@ -14,7 +14,7 @@ export function waLink(number, text) {
 
 export function productMessage(product, url) {
   const g = product.group
-  const lines = [`Hi ${SHOP_NAME}! I'd like to order this piece:`, '', `*${product.name}*`, `Price: ${inr(product.price)}`]
+  const lines = [`Hi ${SHOP_NAME}! I'd like to order this piece:`, '', `*${product.name}*`, `Price: ${inr(product.price)}${product.discount_label ? ` (${product.discount_label}, was ${inr(product.was_price)})` : ''}`]
   if (g) {
     lines.push(`Shipping${g.code ? ` (${g.code})` : ''}: ${g.shipping_charge === 0 ? 'Free' : inr(g.shipping_charge)}`)
     lines.push(`Total: ${inr(addPrices(product.price, g.shipping_charge))}`)

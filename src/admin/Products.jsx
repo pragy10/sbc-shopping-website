@@ -28,7 +28,12 @@ function Row({ p, onStatus, onDelete }) {
             {p.group && <span className="mr-1.5 rounded bg-gold-100 px-1.5 py-0.5 text-[0.68rem] font-semibold text-gold">{p.group.code}</span>}
             {p.name}
           </p>
-          <p className="text-sm text-wine">{rupees(p.price)} <span className="text-xs text-muted">· {p.code}</span></p>
+          <p className="text-sm text-wine">
+            {rupees(p.final_price ?? p.price)}
+            {p.discount_label && <span className="ml-1.5 text-xs text-muted line-through">{rupees(p.price)}</span>}
+            {p.discount_label && <span className="ml-1.5 text-xs text-gold">{p.discount_label}</span>}
+            <span className="text-xs text-muted"> · {p.code}</span>
+          </p>
           <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.68rem] font-medium ${s.className}`}>{s.label}</span>
         </div>
       </Link>
