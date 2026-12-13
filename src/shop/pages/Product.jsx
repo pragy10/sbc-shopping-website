@@ -9,9 +9,11 @@ import { Steps, usePageTitle } from '../common.jsx'
 import WhatsAppIcon from '../../components/WhatsAppIcon.jsx'
 import NotFound from './NotFound.jsx'
 import BeforeYouOrder from '../BeforeYouOrder.jsx'
+import { useLightbox } from '../../components/Lightbox.jsx'
 
 function Gallery({ images, videos = [], name }) {
   const [index, setIndex] = useState(0)
+  const viewer = useLightbox()
   const track = useRef(null)
   const slides = [
     ...images.map((im) => ({ kind: 'img', key: im.id ?? im.key, ...im })),
@@ -45,8 +47,9 @@ function Gallery({ images, videos = [], name }) {
             <img
               key={s.key}
               src={s.url}
+              onClick={() => viewer.open(images, i, { title: name })}
               alt={i === 0 ? name : `${name}, photo ${i + 1}`}
-              className="h-full w-full shrink-0 snap-center object-contain"
+              className="h-full w-full shrink-0 cursor-zoom-in snap-center object-contain"
               loading={i === 0 ? 'eager' : 'lazy'}
               decoding="async"
             />

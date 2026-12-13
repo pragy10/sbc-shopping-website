@@ -12,6 +12,8 @@ import Batch from './Batch.jsx'
 import Review from './Review.jsx'
 import Settings from './Settings.jsx'
 import Reviews from './Reviews.jsx'
+import Metrics from './Metrics.jsx'
+import More from './More.jsx'
 import { Monogram } from '../components/Logo.jsx'
 
 function TabBar() {
@@ -44,17 +46,17 @@ function TabBar() {
           </span>
           Add
         </NavLink>
-        <NavLink to="/reviews" className={tab}>
-          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z" strokeLinejoin="round" />
+        <NavLink to="/metrics" className={tab}>
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
           </svg>
-          Reviews
+          Metrics
         </NavLink>
-        <NavLink to="/categories" className={tab}>
-          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M4 6h16M4 12h16M4 18h10" strokeLinecap="round" />
+        <NavLink to="/more" className={() => tab({ isActive: ['/more', '/review', '/categories'].some((p) => pathname.startsWith(p)) })}>
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+            <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
           </svg>
-          Categories
+          More
         </NavLink>
       </div>
     </nav>
@@ -107,6 +109,8 @@ export default function AdminApp() {
             <Route path="edit/:id" element={<ProductForm />} />
             <Route path="categories" element={<Categories />} />
             <Route path="codes" element={<Codes />} />
+            <Route path="metrics" element={<Metrics />} />
+            <Route path="more" element={<More />} />
             <Route path="*" element={<Products onLogout={() => setAuthed(false)} />} />
           </Routes>
           <TabBar />

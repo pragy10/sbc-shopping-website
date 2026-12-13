@@ -24,7 +24,48 @@ function kvStore(kv) {
   }
 }
 
+// Records sizes and daily write/delete counts for the storage meter. Never blocks a photo:
+// if the tracking tables are missing (migration not run yet), it quietly does nothing.
+function tracked(env, store) {
+  const db = env.DB
+  if (!db) return store
+  const day = () => new Date().toISOString().slice(0, 10)
+  const count = (col, n) =>
+    db
+      .prepare(`INSERT INTO storage_ops (day, ${col}) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + excluded.${col}`)
+      .bind(day(), n)
+      .run()
+      .catch(() => {})
+  return {
+    ...store,
+    put: async (key, buf, meta) => {
+      const res = await store.put(key, buf, meta)
+      const bytes = buf?.byteLength ?? buf?.size ?? 0
+      await Promise.all([
+        db.prepare('INSERT OR REPLACE INTO stored_files (key, bytes) VALUES (?, ?)').bind(key, bytes).run().catch(() => {}),
+        count('writes', 1),
+      ])
+      return res
+    },
+    delete: async (keys) => {
+      const list = [].concat(keys).filter(Boolean)
+      await store.delete(list)
+      if (!list.length) return
+      const stmts = []
+      for (let i = 0; i < list.length; i += 90) {
+        const part = list.slice(i, i + 90)
+        stmts.push(db.prepare(`DELETE FROM stored_files WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part))
+      }
+      await Promise.all([db.batch(stmts).catch(() => {}), count('deletes', list.length)])
+    },
+  }
+}
+
 export function photos(env) {
+  return tracked(env, rawPhotos(env))
+}
+
+function rawPhotos(env) {
   const r2 = env.IMAGES || null
   const kv = env.PHOTOS ? kvStore(env.PHOTOS) : null
   if (!r2 && !kv) throw new Error('Photo storage is not set up (add the PHOTOS KV namespace in wrangler.toml)')

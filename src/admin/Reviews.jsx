@@ -3,6 +3,7 @@ import { api } from '../lib/api.js'
 import { TopBar } from './AdminApp.jsx'
 import { Field, inputClass, Spinner, useToast } from './ui.jsx'
 import { uploadPhoto } from './images.js'
+import { useLightbox } from '../components/Lightbox.jsx'
 import { lsGet, lsSet, lsDel, uuid, withRetry } from './persist.js'
 
 const blank = { name: '', place: '', rating: 5, text: '', photo_key: null, thumb_key: null, thumb: null, visible: 1 }
@@ -118,6 +119,7 @@ function ReviewForm({ initial, onClose, onSaved }) {
 
 export default function Reviews() {
   const toast = useToast()
+  const viewer = useLightbox()
   const [list, setList] = useState(null)
   const [editing, setEditing] = useState(null)
 
@@ -153,7 +155,7 @@ export default function Reviews() {
             {list.map((r) => (
               <li key={r.id} className={`rounded-2xl bg-white p-4 shadow-sm ${r.visible ? '' : 'opacity-60'}`}>
                 <div className="flex gap-3">
-                  {r.thumb && <img src={r.thumb} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />}
+                  {r.thumb && <img onClick={() => viewer.open([{ url: r.photo, thumb: r.thumb }], 0, { title: r.name })} src={r.thumb} alt="" className="h-14 w-14 shrink-0 cursor-zoom-in rounded-lg object-cover" />}
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">
                       {r.name}

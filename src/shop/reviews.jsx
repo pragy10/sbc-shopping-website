@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
+import { useLightbox } from '../components/Lightbox.jsx'
 
 export function useReviews() {
   const [state, setState] = useState({ loading: true, reviews: [], average: null, count: 0, error: null })
@@ -25,6 +26,7 @@ export function Stars({ value, className = 'h-3.5 w-3.5' }) {
 
 export function ReviewCard({ r }) {
   const [open, setOpen] = useState(false)
+  const viewer = useLightbox()
   return (
     <figure className="flex h-full flex-col border border-line bg-white p-5">
       <Stars value={r.rating} />
@@ -37,9 +39,9 @@ export function ReviewCard({ r }) {
         </button>
       )}
       {r.photo && (
-        <a href={r.photo} target="_blank" rel="noopener" className="mt-4 block">
+        <button onClick={() => viewer.open([{ url: r.photo, thumb: r.thumb }], 0, { title: `From ${r.name}` })} className="mt-4 block w-full cursor-zoom-in" aria-label="Expand photo">
           <img src={r.thumb || r.photo} alt={`Photo from ${r.name}`} loading="lazy" className="max-h-56 w-full bg-blush-100 object-cover" />
-        </a>
+        </button>
       )}
       <figcaption className="mt-4 text-[0.72rem] uppercase tracking-[0.2em] text-muted">
         {r.name}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLightbox } from '../components/Lightbox.jsx'
 import { createPortal } from 'react-dom'
 import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -10,7 +11,6 @@ import { TopBar } from './AdminApp.jsx'
 import { STATUS, Spinner, useToast } from './ui.jsx'
 import { useGallerySelect, SelectTick, SelectHeader, SelectActions } from './selection.jsx'
 import { lsGet, lsSet } from './persist.js'
-import AiUsage, { useAiUsage } from './AiUsage.jsx'
 
 const FILTERS = [
   ['all', 'All'],
@@ -53,12 +53,24 @@ const GRID = {
 }
 
 // One product in the icon and gallery views. Selection (long-press, drag, tap) is handled by useGallerySelect.
+// Tapping a product's photo opens it full screen (all its photos), with an Edit button.
+function useViewProduct() {
+  const viewer = useLightbox()
+  const navigate = useNavigate()
+  return (p) => (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    viewer.open(p.images, 0, { title: p.name, action: { label: 'Edit', onClick: () => navigate(`/edit/${p.id}`, { replace: true }) } })
+  }
+}
+
 function Tile({ p, view, selecting, selected }) {
+  const view_ = useViewProduct()
   const s = STATUS[p.status]
   const img = view === 'gallery' ? p.images[0]?.url || p.images[0]?.thumb : p.images[0]?.thumb
   const body = (
     <>
-      <div className={`relative overflow-hidden bg-blush-100 ${view === 'gallery' ? 'aspect-[4/5] rounded-2xl' : view === 'large' ? 'aspect-square rounded-xl' : 'aspect-square rounded-lg'}`}>
+      <div onClick={view_(p)} className={`relative cursor-zoom-in overflow-hidden bg-blush-100 ${view === 'gallery' ? 'aspect-[4/5] rounded-2xl' : view === 'large' ? 'aspect-square rounded-xl' : 'aspect-square rounded-lg'}`}>
          {img && <img src={img} alt="" draggable={false} loading="lazy" className={`h-full w-full ${view === 'gallery' ? 'object-contain bg-white' : 'object-cover'} ${p.status === 'hidden' ? 'opacity-50' : ''}`} />}
         {selecting && <SelectTick on={selected} className="absolute top-1.5 left-1.5" />}
         {selected && <span className="pointer-events-none absolute inset-0 bg-wine/15" />}
@@ -87,6 +99,7 @@ function Tile({ p, view, selecting, selected }) {
 
 function Row({ p, onStatus, onDelete, selecting, selected }) {
   const [menu, setMenu] = useState(false)
+  const view_ = useViewProduct()
   const s = STATUS[p.status]
   return (
     <li
@@ -97,7 +110,7 @@ function Row({ p, onStatus, onDelete, selecting, selected }) {
     >
       {selecting && <SelectTick on={selected} className="shrink-0 border-line" />}
       <Link to={`/edit/${p.id}`} draggable={false} className="flex min-w-0 flex-1 items-center gap-3">
-        <img src={p.images[0]?.thumb} alt="" draggable={false} loading="lazy" className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
+        <img onClick={view_(p)} src={p.images[0]?.thumb} alt="" draggable={false} loading="lazy" className={`h-16 w-16 shrink-0 cursor-zoom-in rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
         <div className="min-w-0">
           <p className="truncate font-medium text-ink">
             {p.group && <span className="mr-1.5 rounded bg-gold-100 px-1.5 py-0.5 text-[0.68rem] font-semibold text-gold">{p.group.code}</span>}
@@ -167,20 +180,20 @@ export default function Products({ onLogout }) {
   const [q, setQ] = useState('')
   const [params, setParams] = useSearchParams()
   const codeFilter = params.get('code') || ''
+  const catFilter = params.get('cat') || ''
   const [codes, setCodes] = useState([])
   const [reorder, setReorder] = useState(null)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState(0)
-  const [usage] = useAiUsage()
   const [view, setViewState] = useState(() => lsGet('sbc-products-view', 'list'))
   const setView = (v) => {
     setViewState(v)
     lsSet('sbc-products-view', v)
   }
   const [categories, setCategories] = useState([])
-  const [catFilter, setCatFilter] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
   const [sheet, setSheet] = useState(null) // 'category' | 'status' while choosing a bulk change
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
@@ -215,6 +228,46 @@ export default function Products({ onLogout }) {
     setGroupByState(g)
     lsSet('sbc-products-group', g)
   }
+  // Code and category filters live in the address (?code=…&cat=…) so Metrics can link straight to them.
+  const setParam = (name) => (v) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(name, v)
+    else next.delete(name)
+    setParams(next, { replace: true })
+  }
+  const setCode = setParam('code')
+  const setCatFilter = setParam('cat')
+  // The filters in use, shown as removable chips under the search box.
+  const activeFilters = [
+    filter !== 'all' && { key: 'status', label: FILTERS.find(([k]) => k === filter)?.[1], clear: () => setFilter('all') },
+    catFilter && {
+      key: 'cat',
+      label: catFilter === 'none' ? 'No category' : categories.find((c) => String(c.id) === catFilter)?.name || 'Category',
+      clear: () => setCatFilter(''),
+    },
+    codeFilter && {
+      key: 'code',
+      label: codeFilter === 'none' ? 'No code' : `Code ${codes.find((c) => String(c.id) === codeFilter)?.code || ''}`,
+      clear: () => setCode(''),
+    },
+  ].filter(Boolean)
+  const clearFilters = () => {
+    setFilter('all')
+    setParams(new URLSearchParams(), { replace: true })
+  }
+  // How many products each choice in the Filters menu would show (other filters ignored).
+  const counts = useMemo(() => {
+    const c = { status: {}, cat: {}, code: {} }
+    for (const p of products || []) {
+      c.status[p.status] = (c.status[p.status] || 0) + 1
+      const ck = p.category_id ? String(p.category_id) : 'none'
+      c.cat[ck] = (c.cat[ck] || 0) + 1
+      const gk = p.code_group_id ? String(p.code_group_id) : 'none'
+      c.code[gk] = (c.code[gk] || 0) + 1
+    }
+    return c
+  }, [products])
+
   // Sections in display order. "Shop order" is one section in the shop's own order.
   const sections = useMemo(() => {
     if (groupBy === 'none') return [{ key: 'all', label: null, items: shown }]
@@ -365,20 +418,7 @@ export default function Products({ onLogout }) {
 
   return (
     <>
-      <TopBar
-        title="Products"
-        right={
-          <div className="flex items-center gap-1">
-            <a href="/" target="_blank" rel="noopener" className="rounded-full px-3 py-2 text-sm text-wine">Shop ↗</a>
-            <Link to="/settings" className="rounded-full p-2 text-muted" aria-label="Settings">
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-              </svg>
-            </Link>
-          </div>
-        }
-      />
+      <TopBar title="Products" />
       <div ref={sel.containerRef} className={`mx-auto px-4 pt-4 ${view === 'list' ? 'max-w-lg' : 'max-w-4xl'}`}>
         {pending > 0 && (
           <Link to="/review" className="mb-3 flex items-center justify-between rounded-2xl bg-wine px-4 py-3.5 text-white shadow-sm">
@@ -386,96 +426,53 @@ export default function Products({ onLogout }) {
             <span className="text-sm">Review →</span>
           </Link>
         )}
-        <div className="mb-3">
-          <AiUsage usage={usage} compact />
-        </div>
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by name or code"
-          className="w-full rounded-full border border-line bg-white px-5 py-3 text-base outline-none focus:border-wine"
-        />
-        <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto">
-          {FILTERS.map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setFilter(k)}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm ${filter === k ? 'bg-wine text-white' : 'bg-white text-ink'}`}
-            >
-              {label}
-              {products && <span className="ml-1 opacity-60">{k === 'all' ? products.length : products.filter((p) => p.status === k).length}</span>}
-            </button>
-          ))}
-          {products?.length > 1 && (
-            <button onClick={() => setReorder(products)} className="ml-auto shrink-0 rounded-full px-3 py-2 text-sm font-medium text-gold">
-              Reorder
-            </button>
-          )}
+        <div className="flex items-center gap-2">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search by name or code"
+            className="min-w-0 flex-1 rounded-full border border-line bg-white px-5 py-3 text-base outline-none focus:border-wine"
+          />
+          <button
+            onClick={() => setFiltersOpen(true)}
+            className={`relative flex h-12 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm ${activeFilters.length ? 'border-wine bg-wine text-white' : 'border-line bg-white text-ink'}`}
+            aria-label="Filters"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+            Filters{activeFilters.length ? ` · ${activeFilters.length}` : ''}
+          </button>
         </div>
 
-        {codes.length > 0 && (
-          <div className="no-scrollbar mt-2 flex items-center gap-2 overflow-x-auto">
-            <span className="shrink-0 text-xs text-muted">Code</span>
-            {[['', 'All'], ...codes.map((c) => [String(c.id), c.code]), ['none', 'No code']].map(([id, label]) => (
-              <button
-                key={id || 'all'}
-                onClick={() => setParams(id ? { code: id } : {}, { replace: true })}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${codeFilter === id ? 'bg-gold text-white' : 'bg-white text-ink'}`}
-              >
-                {label}
+        {activeFilters.length > 0 && (
+          <div className="no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto">
+            {activeFilters.map((f) => (
+              <button key={f.key} onClick={f.clear} className="shrink-0 rounded-full bg-wine/10 px-3 py-1.5 text-xs text-wine">
+                {f.label} ✕
               </button>
             ))}
-          </div>
-        )}
-
-        {categories.length > 0 && (
-          <div className="no-scrollbar mt-2 flex items-center gap-2 overflow-x-auto">
-            <span className="shrink-0 text-xs text-muted">Category</span>
-            {[['', 'All'], ...categories.map((c) => [String(c.id), c.name]), ['none', 'None']].map(([id, label]) => (
-              <button
-                key={id || 'all'}
-                onClick={() => setCatFilter(id)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${catFilter === id ? 'bg-wine text-white' : 'bg-white text-ink'}`}
-              >
-                {label}
-              </button>
-            ))}
+            <button onClick={clearFilters} className="shrink-0 px-2 py-1.5 text-xs text-muted underline">Clear all</button>
           </div>
         )}
 
         {products?.length > 0 && (
           <div className="mt-3 flex items-center justify-between gap-2">
-            <div className="flex rounded-full bg-white p-1" role="group" aria-label="View">
-              {VIEWS.map(([k, label, icon]) => (
-                <button
-                  key={k}
-                  onClick={() => setView(k)}
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={view === k}
-                  className={`rounded-full p-2 ${view === k ? 'bg-wine text-white' : 'text-muted'}`}
-                >
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">{icon}</svg>
-                </button>
-              ))}
+            <p className="text-xs text-muted">{shown.length} product{shown.length === 1 ? '' : 's'}</p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setView(VIEWS[(VIEWS.findIndex(([k]) => k === view) + 1) % VIEWS.length][0])}
+                className="flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs text-ink"
+                aria-label={`View: ${VIEWS.find(([k]) => k === view)?.[1]}. Tap to change`}
+                title="Change view (or pinch)"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">{VIEWS.find(([k]) => k === view)?.[2]}</svg>
+                {VIEWS.find(([k]) => k === view)?.[1]}
+              </button>
+              <button data-sel-ignore onClick={() => sel.enter()} title="Or long-press a product" className="rounded-full border border-wine px-4 py-2 text-xs text-wine">Select</button>
             </div>
-            <button data-sel-ignore onClick={() => sel.enter()} title="Or long-press a product" className="rounded-full border border-wine px-4 py-2 text-sm text-wine">Select</button>
           </div>
         )}
 
-        {products?.length > 0 && (
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-xs text-muted">Group by</span>
-            <div className="flex rounded-full bg-white p-0.5">
-              {GROUPS.map(([k, label]) => (
-                <button key={k} onClick={() => setGroupBy(k)} className={`rounded-full px-3 py-1.5 text-xs font-medium ${groupBy === k ? 'bg-wine text-white' : 'text-ink'}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         {!products ? (
           <div className="flex justify-center py-20 text-wine"><Spinner className="h-8 w-8" /></div>
@@ -595,6 +592,82 @@ export default function Products({ onLogout }) {
           </div>,
           document.body,
         )}
+      {filtersOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={() => setFiltersOpen(false)}>
+            <div className="pb-safe animate-fade mx-auto flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl bg-paper" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between px-5 pb-2 pt-4">
+                <p className="font-serif text-xl font-semibold text-wine-900">Filters</p>
+                {activeFilters.length > 0 && <button onClick={clearFilters} className="text-sm text-muted underline">Clear all</button>}
+              </div>
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-4">
+                <FilterGroup
+                  title="Show"
+                  value={filter}
+                  onChange={setFilter}
+                  options={FILTERS.map(([k, label]) => [k, label, k === 'all' ? products?.length || 0 : counts.status[k] || 0])}
+                />
+                {categories.length > 0 && (
+                  <FilterGroup
+                    title="Category"
+                    value={catFilter}
+                    onChange={setCatFilter}
+                    options={[['', 'All'], ...categories.map((c) => [String(c.id), c.name, counts.cat[String(c.id)] || 0]), ['none', 'No category', counts.cat.none || 0]]}
+                  />
+                )}
+                {codes.length > 0 && (
+                  <FilterGroup
+                    title="Code"
+                    value={codeFilter}
+                    onChange={setCode}
+                    options={[['', 'All'], ...codes.map((c) => [String(c.id), c.code, counts.code[String(c.id)] || 0]), ['none', 'No code', counts.code.none || 0]]}
+                  />
+                )}
+                <FilterGroup title="Group by date added" value={groupBy} onChange={setGroupBy} options={GROUPS} />
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">Shop order</p>
+                  <button
+                    onClick={() => {
+                      setFiltersOpen(false)
+                      setReorder(products)
+                    }}
+                    disabled={!products?.length}
+                    className="w-full rounded-xl border border-line bg-white px-4 py-3 text-left text-sm disabled:opacity-40"
+                  >
+                    Change the order products show in the shop →
+                  </button>
+                </div>
+              </div>
+              <div className="border-t border-line px-5 py-3">
+                <button onClick={() => setFiltersOpen(false)} className="w-full rounded-full bg-wine py-3.5 text-sm font-medium text-white">
+                  Show {shown.length} product{shown.length === 1 ? '' : 's'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
+  )
+}
+
+// One section of the Filters menu: a title and a row of choices, with counts.
+function FilterGroup({ title, value, onChange, options }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">{title}</p>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([k, label, n]) => (
+          <button
+            key={k || 'all'}
+            onClick={() => onChange(k)}
+            className={`rounded-full border px-3.5 py-2 text-sm ${value === k ? 'border-wine bg-wine text-white' : 'border-line bg-white text-ink'}`}
+          >
+            {label}
+            {n !== undefined && <span className={`ml-1.5 text-xs ${value === k ? 'text-white/75' : 'text-muted'}`}>{n}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

@@ -9,6 +9,7 @@ import { applyDiscount } from '../../functions/_lib/util.js'
 import { rupees } from '../lib/format.js'
 import { isVideo, uploadVideo, useVideoReady } from './videos.js'
 import VideoPicker, { MAX_VIDEOS } from './VideoPicker.jsx'
+import { useLightbox } from '../components/Lightbox.jsx'
 
 const MAX_PHOTOS = 12
 const DEFAULTS_KEY = 'sbc-last-used'
@@ -28,6 +29,8 @@ async function runQueue(items, worker, concurrency = 3) {
 
 function Photos({ photos, setPhotos, addFiles, onRetry }) {
   const input = useRef(null)
+  const viewer = useLightbox()
+  const all = photos.map((ph) => ({ url: ph.preview || ph.url, thumb: ph.preview || ph.thumb }))
   const move = (i, d) =>
     setPhotos((list) => {
       const next = [...list]
@@ -45,7 +48,7 @@ function Photos({ photos, setPhotos, addFiles, onRetry }) {
       <div className="grid grid-cols-3 gap-2">
         {photos.map((ph, i) => (
           <div key={ph.localId} className="relative aspect-square overflow-hidden rounded-xl bg-blush-100">
-            <img src={ph.preview || ph.thumb} alt="" className={`h-full w-full object-cover ${ph.status === 'uploading' ? 'opacity-50' : ''}`} />
+            <img onClick={() => viewer.open(all, i)} src={ph.preview || ph.thumb} alt="" className={`h-full w-full cursor-zoom-in object-cover ${ph.status === 'uploading' ? 'opacity-50' : ''}`} />
             {i === 0 && <span className="absolute top-1.5 left-1.5 rounded-full bg-wine px-2 py-0.5 text-[0.6rem] font-medium text-white">Cover</span>}
             {ph.status === 'uploading' && <span className="absolute inset-0 flex items-center justify-center text-wine"><Spinner className="h-7 w-7" /></span>}
             {ph.status === 'error' && (

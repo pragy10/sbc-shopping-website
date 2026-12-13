@@ -8,6 +8,7 @@ import { uploadPhoto, takeSharedPhotos } from './images.js'
 import AiUsage, { useAiUsage } from './AiUsage.jsx'
 import { idbGet, idbSet, idbDel, idbKeys, lsGet, lsSet, uuid, withRetry, askPersistentStorage } from './persist.js'
 import { isVideo, pairVideos, uploadVideo, useVideoReady } from './videos.js'
+import { useLightbox } from '../components/Lightbox.jsx'
 
 // Every picked photo is saved on the phone first (IndexedDB), then uploaded and read.
 // If the page reloads, the phone restarts, or the connection drops, unfinished photos
@@ -56,6 +57,7 @@ export default function Batch() {
   const running = useRef(new Set())
   const alive = useRef(true)
   const videoReady = useVideoReady()
+  const viewer = useLightbox()
 
   // Updates an item on screen and on disk.
   // Finished = the photo's draft exists, and all of its videos are attached (or it has none).
@@ -354,7 +356,14 @@ export default function Batch() {
               <li key={x.id} className="overflow-hidden rounded-xl bg-white shadow-sm">
                 <div className="relative aspect-square bg-blush-100">
                   {(x.preview || x.upload?.thumb) && (
-                    <img src={x.preview || x.upload?.thumb} alt="" className={`h-full w-full object-cover ${x.step !== 'done' ? 'opacity-60' : ''}`} />
+                    <img
+                      onClick={() => {
+                        const shown = photoItems.filter((y) => y.preview || y.upload?.thumb)
+                        viewer.open(shown.map((y) => ({ url: y.preview || y.upload?.thumb })), shown.indexOf(x))
+                      }}
+                      src={x.preview || x.upload?.thumb}
+                      alt=""
+                      className={`h-full w-full cursor-zoom-in object-cover ${x.step !== 'done' ? 'opacity-60' : ''}`} />
                   )}
                   {ACTIVE.includes(x.step) && (
                     <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1 text-center text-[0.65rem] font-medium text-wine">

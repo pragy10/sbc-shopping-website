@@ -5,6 +5,7 @@ import { rupees } from '../lib/format.js'
 import { TopBar } from './AdminApp.jsx'
 import { inputClass, Spinner, useToast } from './ui.jsx'
 import { useGallerySelect, SelectHeader, SelectActions } from './selection.jsx'
+import { useLightbox } from '../components/Lightbox.jsx'
 import { lsGet, lsSet, uuid, withRetry } from './persist.js'
 import { isVideo, uploadVideo, useVideoReady } from './videos.js'
 import VideoPicker from './VideoPicker.jsx'
@@ -54,7 +55,7 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
   const vids = useDraftVideos(d)
   const b = d.price_breakdown || { status: 'none', steps: [], warnings: [] }
   const [busy, setBusy] = useState(false)
-  const [big, setBig] = useState(false)
+  const viewer = useLightbox()
   const { name, price, category_id: categoryId } = edit
   const changed = b.price != null && price !== '' && Number(price) !== Number(b.price)
   const canApprove = name.trim() && Number(price) > 0 && !vids.uploading
@@ -86,7 +87,7 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
     <li className={`overflow-hidden rounded-2xl bg-white shadow-sm ${selected ? 'ring-2 ring-wine' : ''}`}>
       <div data-sel-id={d.id} className={`flex select-none gap-3 p-3 ${selected ? 'bg-wine/5' : ''}`} style={{ WebkitTouchCallout: 'none' }}>
         <div className="relative shrink-0">
-          <button onClick={() => setBig(!big)} aria-label="Enlarge photo (long-press to select)">
+          <button onClick={() => viewer.open(d.images, 0, { title: name || 'Draft' })} aria-label="Expand photo (long-press to select)">
             <img src={d.images[0]?.thumb} alt="" draggable={false} className="h-28 w-28 rounded-xl bg-blush-100 object-cover" />
           </button>
           <label className="absolute top-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/95 shadow">
@@ -113,7 +114,6 @@ function DraftCard({ d, edit, setEdit, categories, selected, onSelect, onApprove
           {b.price != null && <p className="mt-1 font-semibold text-wine">{rupees(b.price)}</p>}
         </div>
       </div>
-      {big && <img src={d.images[0]?.url} alt="" className="w-full bg-blush-100" onClick={() => setBig(false)} />}
       {b.warnings?.length > 0 && (
         <ul className="mx-3 mb-2 space-y-1 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {b.warnings.map((w, i) => <li key={i}>⚠ {w}</li>)}
