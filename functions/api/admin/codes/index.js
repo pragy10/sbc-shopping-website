@@ -20,10 +20,10 @@ export async function onRequestPost({ request, env }) {
   if (clash) return json({ error: `Code ${c.code} already exists` }, { status: 409 })
   const { m } = await env.DB.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM code_groups').first()
   const row = await env.DB.prepare(
-    `INSERT INTO code_groups (code, name, shipping_charge, admin_note, public, sort_order, price_multiplier, price_drop_first, price_drop_last, price_digits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO code_groups (code, name, shipping_charge, admin_note, public, sort_order, price_multiplier, price_drop_first, price_drop_last, price_digits, price_prefix, price_number_label, price_rule_text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
   )
-    .bind(c.code, c.name, c.shipping_charge, c.admin_note, c.public, m + 1, c.price_multiplier, c.price_drop_first, c.price_drop_last, c.price_digits)
+    .bind(c.code, c.name, c.shipping_charge, c.admin_note, c.public, m + 1, c.price_multiplier, c.price_drop_first, c.price_drop_last, c.price_digits, c.price_prefix, c.price_number_label, c.price_rule_text)
     .first()
   return json({ id: row.id, ...c }, { status: 201 })
 }

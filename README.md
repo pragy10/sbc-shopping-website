@@ -34,7 +34,7 @@ All of it fits in Cloudflare's free plan.
   Category, description, material, care and delivery time are optional. The last-used material, care and delivery text are filled in automatically next time.
 - Photos are **compressed on the phone** before upload (max 1600px; a 4 MB photo becomes about 250 KB), and a 600px thumbnail is made at the same time.
 - **Android share target:** once the admin is installed on her home screen, she can select photos in the Gallery/Photos app
-  (WhatsApp saves them to the "WhatsApp Images" album), tap **Share → SB Admin**, and the Add screen opens so she can choose Coded photos or No code, with those photos already loaded.
+  (WhatsApp saves them to the "WhatsApp Images" album), tap **Share → SB Admin**, and Coded photos opens with those photos already loaded.
   iPhone doesn't support share targets, so on iPhone she uses **Add photos**.
 - **Coded photos (batch):** tap **+ → Coded photos** and pick many supplier photos at once. Each photo becomes a hidden draft.
   A free vision model (Llama 3.2 11B Vision on Cloudflare Workers AI) copies the text printed on the photo, and the code's
@@ -54,7 +54,11 @@ All of it fits in Cloudflare's free plan.
   draft card. In **Coded photos** she can pick photos and videos together: each video is paired with the photo saved just before it
   (WhatsApp saves a product's photo and video one after the other) and attached once that photo's draft exists. She checks the pairs
   on Review and removes a wrong one with ×. Shoppers see videos as extra slides (▶) in the product gallery.
-- **No code (RS):** tap **+ → No code (RS)** for the normal form where she types the price.
+- **Codes and price rules:** stored in the database (`code_groups` table) and edited on the admin **Codes** tab. The starting rules come from
+  `migrations/0003_coded_batch.sql` and `migrations/0006_more_codes.sql`; the maths is in `functions/_lib/pricing.js`
+  (test it with `npm run test:pricing`). For a new code, type the rule in plain words on the Codes tab and tap
+  **✨ Fill in the boxes**: a free Llama 3.3 text model (`functions/_lib/rule-words.js`) fills in the rule, and she checks the worked examples before saving. Current rules: PC ×2 · LC drop first 2 and last 2, ×10 · DP drop first and last · SSG after "10" ·
+  O ×3.5 · ANI ×2 · Labella: the number after "NO" (not "D NO") ×4.5 · SBR after "10" · RC ×4 · AK after "10" · RS ×10.
 - **Edit, hide, mark sold out, delete**, **drag to reorder** the shop, and **add or rename categories**.
 - Product codes are given automatically (SBC-001, SBC-002, …). Renaming a product never breaks links that were already shared, because links are matched by their code.
 

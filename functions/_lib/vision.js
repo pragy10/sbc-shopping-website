@@ -12,7 +12,8 @@ export const VISION_MODELS = [
 
 const PROMPT =
   'This is a jewellery product photo from a supplier. Copy out ALL text that is printed or written on the image ' +
-  '(captions, labels, product codes like "PC 905", "Lc:1016020", "Dp 813507", "SSG102500", "O 250", "Ani 2050"). ' +
+  '(captions, labels, brand names, and product codes like "PC 905", "Lc:1016020", "Dp 813507", "SSG102500", "O 250", ' +
+  '"Ani 2050", "SBR 101500", "RC 450", "AK 102000", "RS 150", or "Labella … D NO 4567 … NO 123"). ' +
   'Copy letters and digits exactly as shown; do not translate, explain, guess or calculate anything. ' +
   'Reply with only the text, one line per text block. If there is no text, reply with exactly: NO TEXT'
 

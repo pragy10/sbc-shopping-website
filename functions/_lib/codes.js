@@ -1,7 +1,7 @@
 import { error } from './util.js'
 
 export const CODE_FIELDS =
-  'id, code, name, shipping_charge, admin_note, public, sort_order, price_multiplier, price_drop_first, price_drop_last, price_digits'
+  'id, code, name, shipping_charge, admin_note, public, sort_order, price_multiplier, price_drop_first, price_drop_last, price_digits, price_prefix, price_number_label, price_rule_text'
 export const PUBLIC_CODE_FIELDS = 'id, code, name, shipping_charge'
 
 // Validates a code from the admin form. Each code has a shipping charge and,
@@ -27,6 +27,10 @@ export function readCodeInput(body) {
   const digits = blank(body.price_digits) ? null : Number(body.price_digits)
   if (digits !== null && !(Number.isInteger(digits) && digits > 0 && digits <= 12))
     return { error: error(400, 'Usual digit count must be 1 to 12') }
+  const prefix = text(body.price_prefix, 6).replace(/\s+/g, '')
+  if (prefix && !/^\d{1,6}$/.test(prefix)) return { error: error(400, 'Starts with must be digits, e.g. 10') }
+  const label = text(body.price_number_label, 12).toUpperCase()
+  if (label && !/^[A-Z][A-Z .]{0,11}$/.test(label)) return { error: error(400, 'Number label must be letters, e.g. NO') }
   return {
     value: {
       code,
@@ -38,6 +42,9 @@ export function readCodeInput(body) {
       price_drop_first: multiplier === null ? 0 : dropFirst,
       price_drop_last: multiplier === null ? 0 : dropLast,
       price_digits: multiplier === null ? null : digits,
+      price_prefix: multiplier === null ? null : prefix || null,
+      price_number_label: multiplier === null ? null : label || null,
+      price_rule_text: text(body.price_rule_text, 500),
     },
   }
 }

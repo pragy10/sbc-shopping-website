@@ -9,6 +9,8 @@
 //   Dp 813507   → drop 1+1 → 1350    = 1350
 //   SSG102500   → drop 2   → 2500    = 2500
 //   O 250       → ×3.5               = 875
+//   SBR 101500  → after "10" → 1500   = 1500   (price_prefix)
+//   Labella … D NO 4567 … NO 123 → uses NO 123 → ×4.5 = 553.5   (price_number_label)
 
 export const DEFAULT_RULES = [
   { code: 'PC', multiplier: 2, drop_first: 0, drop_last: 0, digits: null },
@@ -17,6 +19,11 @@ export const DEFAULT_RULES = [
   { code: 'SSG', multiplier: 1, drop_first: 2, drop_last: 0, digits: 6 },
   { code: 'O', multiplier: 3.5, drop_first: 0, drop_last: 0, digits: null },
   { code: 'ANI', multiplier: 2, drop_first: 0, drop_last: 0, digits: null },
+  { code: 'LABELLA', multiplier: 4.5, drop_first: 0, drop_last: 0, digits: null, number_label: 'NO' },
+  { code: 'SBR', multiplier: 1, drop_first: 0, drop_last: 0, digits: null, prefix: '10' },
+  { code: 'RC', multiplier: 4, drop_first: 0, drop_last: 0, digits: null },
+  { code: 'AK', multiplier: 1, drop_first: 0, drop_last: 0, digits: null, prefix: '10' },
+  { code: 'RS', multiplier: 10, drop_first: 0, drop_last: 0, digits: null },
 ]
 
 // Rupees with paise only when needed: 1810 → ₹1,810, 878.5 → ₹878.50
@@ -48,12 +55,24 @@ export function rulesFromCodes(codes) {
       drop_first: Number(c.price_drop_first || 0),
       drop_last: Number(c.price_drop_last || 0),
       digits: c.price_digits ? Number(c.price_digits) : null,
+      prefix: c.price_prefix || null,
+      number_label: c.price_number_label || null,
     }))
 }
 
 export function applyRule(rule, digits) {
   const steps = []
+  const warnings = []
   let core = digits
+  if (rule.prefix) {
+    if (digits.startsWith(rule.prefix) && digits.length > rule.prefix.length) {
+      core = digits.slice(rule.prefix.length)
+      steps.push(`${digits} → after "${rule.prefix}" → ${core}`)
+    } else {
+      warnings.push(`${rule.code} numbers usually start with ${rule.prefix}; this one is ${digits}, so the whole number was used`)
+    }
+    digits = core
+  }
   if (rule.drop_first || rule.drop_last) {
     core = digits.slice(rule.drop_first, digits.length - rule.drop_last)
     const dropped = []
@@ -64,33 +83,62 @@ export function applyRule(rule, digits) {
   const base = Number(core)
   const price = core ? mul(base, rule.multiplier) : 0
   steps.push(rule.multiplier === 1 ? `price = ${inr(price)}` : `${core} × ${rule.multiplier} = ${inr(price)}`)
-  return { price, steps }
+  return { price, steps, warnings }
+}
+
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// Finds the number after a label like "NO", skipping look-alikes with a letter in front
+// (Labella photos also show "D NO 4567", which is not the price).
+function numberAfterLabel(flat, label) {
+  const lab = label.split('').map(esc).join('\\s*')
+  const re = new RegExp(`(?:^|[^A-Za-z0-9])((?:[A-Za-z]\\.?\\s*)?)${lab}\\s*[:.\\-#]?\\s*(\\d{1,12})(?!\\d)`, 'gi')
+  for (const m of flat.matchAll(re)) {
+    if (!m[1]) return { matched: m[0].replace(/^[^A-Za-z0-9]/, '').trim(), digits: m[2] }
+  }
+  return null
+}
+
+const wordPattern = (code) => new RegExp(`(?:^|[^A-Za-z0-9])${code.split('').map(esc).join('\\s*')}(?![A-Za-z])`, 'i')
+
+function result(rule, matched, digits, extraWarnings = []) {
+  const { price, steps, warnings } = applyRule(rule, digits)
+  if (rule.number_label) steps.unshift(`${rule.code}: price number is the one after "${rule.number_label}" (${matched})`)
+  if (rule.digits && digits.length !== rule.digits) warnings.push(`${rule.code} codes usually have ${rule.digits} digits; this one has ${digits.length}`)
+  if (!(price > 0)) warnings.push('Price came out as zero')
+  warnings.push(...extraWarnings)
+  return {
+    status: warnings.length ? 'check' : 'ready',
+    code: rule.code,
+    code_group_id: rule.id ?? null,
+    matched,
+    digits,
+    price,
+    steps,
+    warnings,
+  }
 }
 
 // status: 'ready' (confident) | 'check' (found, but something looks unusual) | 'none' (no code → manual)
 export function priceFromText(text, rules = DEFAULT_RULES) {
   const flat = String(text || '').replace(/\s+/g, ' ').trim()
-  // Longer codes first, so "SSG" isn't mistaken for something shorter.
-  const ordered = [...rules].sort((a, b) => b.code.length - a.code.length)
+  const labelled = rules.filter((r) => r.number_label)
+  // 1. Codes whose price sits after a label (e.g. Labella → "NO 123"), when the code's name is on the photo.
+  for (const rule of labelled) {
+    if (!wordPattern(rule.code).test(flat)) continue
+    const hit = numberAfterLabel(flat, rule.number_label)
+    if (hit) return result(rule, hit.matched, hit.digits)
+  }
+  // 2. Normal codes: the number right after the code. Longer codes first, so "SSG" isn't mistaken for something shorter.
+  const ordered = rules.filter((r) => !r.number_label).sort((a, b) => b.code.length - a.code.length)
   for (const rule of ordered) {
     const m = flat.match(codePattern(rule.code))
-    if (!m) continue
-    const digits = m[2]
-    const { price, steps } = applyRule(rule, digits)
-    const warnings = []
-    if (rule.digits && digits.length !== rule.digits)
-      warnings.push(`${rule.code} codes usually have ${rule.digits} digits; this one has ${digits.length}`)
-    if (!(price > 0)) warnings.push('Price came out as zero')
-    return {
-      status: warnings.length ? 'check' : 'ready',
-      code: rule.code,
-      code_group_id: rule.id ?? null,
-      matched: m[0].replace(/^[^A-Za-z0-9]/, '').trim(),
-      digits,
-      price,
-      steps,
-      warnings,
-    }
+    if (m) return result(rule, m[0].replace(/^[^A-Za-z0-9]/, '').trim(), m[2])
+  }
+  // 3. A labelled number without the code's name (e.g. "D NO 4567 … NO 123" but no "Labella"): probably that code, but check.
+  for (const rule of labelled) {
+    const hit = numberAfterLabel(flat, rule.number_label)
+    if (hit) return result(rule, hit.matched, hit.digits, [`"${rule.code}" wasn't seen on the photo; guessed from "${hit.matched}"`])
   }
   return {
     status: 'none',

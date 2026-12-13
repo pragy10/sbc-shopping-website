@@ -17,13 +17,17 @@ export function neuronsFor(usage) {
   return (u.prompt_tokens || 0) * IN_PER_TOKEN + (u.completion_tokens || 0) * OUT_PER_TOKEN
 }
 
-export async function logUsage(env, usage) {
-  const n = neuronsFor(usage)
+// `rates` (neurons per token) is for other models; those calls add neurons but don't count as photos.
+export async function logUsage(env, usage, rates) {
+  const n = rates
+    ? (usage?.prompt_tokens || 900) * rates.in + (usage?.completion_tokens || 80) * rates.out
+    : neuronsFor(usage)
+  const photo = rates ? 0 : 1
   await env.DB.prepare(
-    `INSERT INTO ai_usage (day, calls, neurons) VALUES (?, 1, ?)
-     ON CONFLICT(day) DO UPDATE SET calls = calls + 1, neurons = neurons + excluded.neurons`,
+    `INSERT INTO ai_usage (day, calls, neurons) VALUES (?, ?, ?)
+     ON CONFLICT(day) DO UPDATE SET calls = calls + excluded.calls, neurons = neurons + excluded.neurons`,
   )
-    .bind(today(), n)
+    .bind(today(), photo, n)
     .run()
   return n
 }

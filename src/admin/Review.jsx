@@ -228,7 +228,12 @@ export default function Review() {
         const e = editOf(d)
         return { id: d.id, name: e.name, price: e.price, category_id: e.category_id || null }
       })
-      const r = await withRetry(() => api('/api/admin/drafts/approve', { method: 'POST', body: { items } }))
+      const r = { approved: [], failed: [] }
+      for (let i = 0; i < items.length; i += 80) {
+        const part = await withRetry(() => api('/api/admin/drafts/approve', { method: 'POST', body: { items: items.slice(i, i + 80) } }))
+        r.approved.push(...part.approved)
+        r.failed.push(...part.failed)
+      }
       drop(r.approved)
       if (!r.failed.length) sel.exit()
       if (r.failed.length) toast(`${r.approved.length} published, ${r.failed.length} need a look`, 'error')
@@ -247,7 +252,12 @@ export default function Review() {
     if (!window.confirm(`Delete ${picked.length} draft${picked.length === 1 ? '' : 's'} and their photos? This can't be undone.`)) return
     setBusy(true)
     try {
-      const r = await withRetry(() => api('/api/admin/drafts/bulk', { method: 'POST', body: { action: 'delete', ids: picked.map((d) => d.id) } }))
+      const ids = picked.map((d) => d.id)
+      const r = { deleted: [] }
+      for (let i = 0; i < ids.length; i += 80) {
+        const part = await withRetry(() => api('/api/admin/drafts/bulk', { method: 'POST', body: { action: 'delete', ids: ids.slice(i, i + 80) } }))
+        r.deleted.push(...part.deleted)
+      }
       drop(picked.map((d) => d.id))
       sel.exit()
       toast(`${r.deleted.length} deleted`)

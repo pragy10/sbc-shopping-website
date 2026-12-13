@@ -170,16 +170,20 @@ export const PRODUCT_SELECT = `
   LEFT JOIN code_groups g ON g.id = p.code_group_id`
 
 // Loads images for many products in one query and groups them by product id.
+// D1 allows at most 100 bound values per query, so long id lists are split into chunks.
+export const chunk = (list, size = 90) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
+// Runs `SELECT … WHERE <col> IN (…)` for any number of ids, in chunks, as one batch.
+export async function selectIn(db, sql, ids) {
+  if (!ids.length) return []
+  const res = await db.batch(chunk(ids).map((part) => db.prepare(sql.replace('(?)', `(${part.map(() => '?').join(',')})`)).bind(...part)))
+  return res.flatMap((r) => r.results)
+}
+
 export async function imagesFor(db, ids) {
   const map = new Map(ids.map((id) => [id, []]))
   if (!ids.length) return map
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM product_images WHERE product_id IN (${ids.map(() => '?').join(',')})
-       ORDER BY product_id, sort_order, id`,
-    )
-    .bind(...ids)
-    .all()
+  const results = await selectIn(db, 'SELECT * FROM product_images WHERE product_id IN (?) ORDER BY product_id, sort_order, id', ids)
   for (const im of results) map.get(im.product_id)?.push(im)
   return map
 }

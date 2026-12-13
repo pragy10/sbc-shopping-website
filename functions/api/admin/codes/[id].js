@@ -10,9 +10,9 @@ export async function onRequestPut({ request, env, params }) {
   if (clash) return json({ error: `Code ${c.code} already exists` }, { status: 409 })
   await env.DB.prepare(
     `UPDATE code_groups SET code=?, name=?, shipping_charge=?, admin_note=?, public=?,
-       price_multiplier=?, price_drop_first=?, price_drop_last=?, price_digits=? WHERE id=?`,
+       price_multiplier=?, price_drop_first=?, price_drop_last=?, price_digits=?, price_prefix=?, price_number_label=?, price_rule_text=? WHERE id=?`,
   )
-    .bind(c.code, c.name, c.shipping_charge, c.admin_note, c.public, c.price_multiplier, c.price_drop_first, c.price_drop_last, c.price_digits, id)
+    .bind(c.code, c.name, c.shipping_charge, c.admin_note, c.public, c.price_multiplier, c.price_drop_first, c.price_drop_last, c.price_digits, c.price_prefix, c.price_number_label, c.price_rule_text, id)
     .run()
   return json({ ok: true })
 }

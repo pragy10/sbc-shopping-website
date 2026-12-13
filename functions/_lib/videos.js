@@ -1,4 +1,5 @@
 import { AwsClient } from 'aws4fetch'
+import { selectIn } from './util.js'
 
 // Product videos live in Backblaze B2 (10 GB free; downloads to Cloudflare are free).
 // Set up with the B2_* settings: B2_BUCKET and B2_ENDPOINT in wrangler.toml,
@@ -23,10 +24,7 @@ export function readVideos(list) {
 export async function videosFor(db, ids) {
   const map = new Map(ids.map((id) => [id, []]))
   if (!ids.length) return map
-  const { results } = await db
-    .prepare(`SELECT * FROM product_videos WHERE product_id IN (${ids.map(() => '?').join(',')}) ORDER BY product_id, sort_order, id`)
-    .bind(...ids)
-    .all()
+  const results = await selectIn(db, 'SELECT * FROM product_videos WHERE product_id IN (?) ORDER BY product_id, sort_order, id', ids)
   for (const v of results) map.get(v.product_id)?.push({ id: v.id, key: v.key, mime: v.mime, size: v.size, url: videoUrl(v.key) })
   return map
 }

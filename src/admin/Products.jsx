@@ -26,6 +26,26 @@ const VIEWS = [
   ['large', 'Large icons', <path key="g" d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />],
   ['gallery', 'Gallery', <path key="y" d="M4 4h16v12H4zM4 19h16" />],
 ]
+// Group products by the day/month/year they were added, like Google Photos.
+const GROUPS = [['none', 'Shop order'], ['day', 'Day'], ['month', 'Month'], ['year', 'Year']]
+function groupKey(ts, by) {
+  const d = new Date((ts || 0) * 1000)
+  if (by === 'year') return String(d.getFullYear())
+  if (by === 'month') return `${d.getFullYear()}-${d.getMonth()}`
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+function groupLabel(ts, by) {
+  const d = new Date((ts || 0) * 1000)
+  if (by === 'year') return String(d.getFullYear())
+  if (by === 'month') return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  const today = new Date()
+  const y = new Date(today)
+  y.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+}
+
 const GRID = {
   small: 'grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-8',
   large: 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4',
@@ -190,15 +210,45 @@ export default function Products({ onLogout }) {
     )
   }, [products, filter, q, codeFilter, catFilter])
 
+  const [groupBy, setGroupByState] = useState(() => lsGet('sbc-products-group', 'day'))
+  const setGroupBy = (g) => {
+    setGroupByState(g)
+    lsSet('sbc-products-group', g)
+  }
+  // Sections in display order. "Shop order" is one section in the shop's own order.
+  const sections = useMemo(() => {
+    if (groupBy === 'none') return [{ key: 'all', label: null, items: shown }]
+    const sorted = [...shown].sort((a, b) => (b.created_at || 0) - (a.created_at || 0) || b.id - a.id)
+    const out = []
+    for (const p of sorted) {
+      const k = groupKey(p.created_at, groupBy)
+      if (out.at(-1)?.key !== k) out.push({ key: k, label: groupLabel(p.created_at, groupBy), items: [] })
+      out.at(-1).items.push(p)
+    }
+    return out
+  }, [shown, groupBy])
+
   // Pinch on the grid: fingers apart = bigger tiles, together = smaller (like a gallery app).
   const SIZES = ['small', 'large', 'gallery']
   const pinch = (dir) => {
     const cur = view === 'list' ? 1 : SIZES.indexOf(view)
     setView(SIZES[Math.max(0, Math.min(SIZES.length - 1, cur + (dir === 'bigger' ? 1 : -1)))])
   }
-  const order = useMemo(() => shown.map((p) => p.id), [shown])
+  const order = useMemo(() => sections.flatMap((g) => g.items.map((p) => p.id)), [sections])
   const sel = useGallerySelect({ order, onPinch: pinch })
   const { selecting, selected } = sel
+
+  // Tick on a day/month/year header: select (or unselect) everything in it.
+  const toggleGroup = (items) => {
+    const ids = items.map((p) => p.id)
+    if (!selecting) return sel.enter(ids)
+    const all = ids.every((id) => selected.has(id))
+    sel.setSelected((cur) => {
+      const n = new Set(cur)
+      for (const id of ids) all ? n.delete(id) : n.add(id)
+      return n
+    })
+  }
 
   // One change for every ticked product: category, show/hide/sold out, or delete.
   const bulk = async (action, extra, done) => {
@@ -208,7 +258,10 @@ export default function Products({ onLogout }) {
     if (action === 'delete' && !window.confirm(`Delete ${ids.length} product${ids.length === 1 ? '' : 's'} for good? Their photos are deleted too. This can't be undone.`)) return
     setBulkBusy(true)
     try {
-      await api('/api/admin/products/bulk', { method: 'POST', body: { action, ids, ...extra } })
+      // The server takes up to 90 at a time, so big selections go in parts.
+      for (let i = 0; i < ids.length; i += 80) {
+        await api('/api/admin/products/bulk', { method: 'POST', body: { action, ids: ids.slice(i, i + 80), ...extra } })
+      }
       const set = new Set(ids)
       if (action === 'delete') setProducts((list) => list.filter((p) => !set.has(p.id)))
       if (action === 'status') setProducts((list) => list.map((p) => (set.has(p.id) ? { ...p, status: extra.status } : p)))
@@ -395,6 +448,19 @@ export default function Products({ onLogout }) {
           </div>
         )}
 
+        {products?.length > 0 && (
+          <div className="mt-2 flex items-center gap-2">
+            <span className="text-xs text-muted">Group by</span>
+            <div className="flex rounded-full bg-white p-0.5">
+              {GROUPS.map(([k, label]) => (
+                <button key={k} onClick={() => setGroupBy(k)} className={`rounded-full px-3 py-1.5 text-xs font-medium ${groupBy === k ? 'bg-wine text-white' : 'text-ink'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {!products ? (
           <div className="flex justify-center py-20 text-wine"><Spinner className="h-8 w-8" /></div>
         ) : products.length === 0 ? (
@@ -405,22 +471,47 @@ export default function Products({ onLogout }) {
           </div>
         ) : (
           <>
-            {view === 'list' ? (
-              <ul className="mt-4 space-y-2">
-                {shown.map((p) => (
-                  <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} />
-                ))}
-              </ul>
-            ) : (
-              <ul className={`mt-4 ${GRID[view]}`}>
-                {shown.map((p) => (
-                  <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} />
-                ))}
-              </ul>
-            )}
+            {sections.map((g) => {
+              const all = selecting && g.items.every((p) => selected.has(p.id))
+              return (
+                <section key={g.key}>
+                  {g.label && (
+                    <div className="sticky top-14 z-[5] -mx-4 mt-3 flex items-center gap-2 bg-paper/95 px-4 py-2 backdrop-blur">
+                      <button
+                        onClick={() => toggleGroup(g.items)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-label={`Select all from ${g.label}`}
+                      >
+                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[0.6rem] ${all ? 'border-wine bg-wine text-white' : selecting ? 'border-muted/60 text-transparent' : 'border-transparent text-transparent'}`}>✓</span>
+                        <span className="truncate font-serif text-lg font-semibold text-wine-900">{g.label}</span>
+                        <span className="shrink-0 text-xs text-muted">{g.items.length}</span>
+                      </button>
+                      {!selecting && (
+                        <button onClick={() => toggleGroup(g.items)} className="shrink-0 text-xs font-medium text-gold">
+                          Select
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {view === 'list' ? (
+                    <ul className="mt-2 space-y-2">
+                      {g.items.map((p) => (
+                        <Row key={p.id} p={p} onStatus={setStatus} onDelete={remove} selecting={selecting} selected={selected.has(p.id)} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul className={`mt-2 ${GRID[view]}`}>
+                      {g.items.map((p) => (
+                        <Tile key={p.id} p={p} view={view} selecting={selecting} selected={selected.has(p.id)} />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })}
             {!shown.length && <p className="py-10 text-center text-sm text-muted">Nothing matches.</p>}
             {shown.length > 1 && !selecting && (
-              <p className="py-6 text-center text-xs text-muted">Tip: long-press a product to select, then drag across others. Pinch to resize.</p>
+              <p className="py-6 text-center text-xs text-muted">Tip: long-press a product to select, then drag across others. Tap a date's Select to pick that whole day. Pinch to resize.</p>
             )}
           </>
         )}
