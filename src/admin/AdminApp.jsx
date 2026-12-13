@@ -78,7 +78,11 @@ export function TopBar({ title, right, back }) {
           <Monogram className="h-8 w-8" />
         )}
         <h1 className="flex-1 truncate font-serif text-xl font-semibold">{title}</h1>
-        {right}
+        {right ?? (!back && (
+          <a href="/" target="_blank" rel="noopener" className="rounded-full px-3 py-2 text-sm font-medium text-wine">
+            Shop ↗
+          </a>
+        ))}
       </div>
     </header>
   )
