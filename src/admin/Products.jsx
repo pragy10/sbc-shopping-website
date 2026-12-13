@@ -97,7 +97,7 @@ function Row({ p, onStatus, onDelete, selecting, selected }) {
     >
       {selecting && <SelectTick on={selected} className="shrink-0 border-line" />}
       <Link to={`/edit/${p.id}`} draggable={false} className="flex min-w-0 flex-1 items-center gap-3">
-        <img src={p.images[0]?.thumb} alt="" draggable={false} className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
+        <img src={p.images[0]?.thumb} alt="" draggable={false} loading="lazy" className={`h-16 w-16 shrink-0 rounded-xl bg-blush-100 object-cover ${p.status === 'hidden' ? 'opacity-50' : ''}`} />
         <div className="min-w-0">
           <p className="truncate font-medium text-ink">
             {p.group && <span className="mr-1.5 rounded bg-gold-100 px-1.5 py-0.5 text-[0.68rem] font-semibold text-gold">{p.group.code}</span>}
@@ -234,13 +234,29 @@ export default function Products({ onLogout }) {
     const cur = view === 'list' ? 1 : SIZES.indexOf(view)
     setView(SIZES[Math.max(0, Math.min(SIZES.length - 1, cur + (dir === 'bigger' ? 1 : -1)))])
   }
+  // Only the first `limit` products are drawn; "Load more" adds more. Select all / a date's Select
+  // still pick every matching product, including ones not drawn yet.
+  const PAGE = 60
+  const [limit, setLimit] = useState(PAGE)
+  useEffect(() => setLimit(PAGE), [filter, q, codeFilter, catFilter, groupBy])
+  const visibleSections = useMemo(() => {
+    let left = limit
+    const out = []
+    for (const g of sections) {
+      if (left <= 0) break
+      out.push({ ...g, items: g.items.slice(0, left), total: g.items.length })
+      left -= g.items.length
+    }
+    return out
+  }, [sections, limit])
+
   const order = useMemo(() => sections.flatMap((g) => g.items.map((p) => p.id)), [sections])
   const sel = useGallerySelect({ order, onPinch: pinch })
   const { selecting, selected } = sel
 
   // Tick on a day/month/year header: select (or unselect) everything in it.
-  const toggleGroup = (items) => {
-    const ids = items.map((p) => p.id)
+  const toggleGroup = (key) => {
+    const ids = (sections.find((g) => g.key === key)?.items || []).map((p) => p.id)
     if (!selecting) return sel.enter(ids)
     const all = ids.every((id) => selected.has(id))
     sel.setSelected((cur) => {
@@ -471,23 +487,23 @@ export default function Products({ onLogout }) {
           </div>
         ) : (
           <>
-            {sections.map((g) => {
-              const all = selecting && g.items.every((p) => selected.has(p.id))
+            {visibleSections.map((g) => {
+              const all = selecting && sections.find((x) => x.key === g.key).items.every((p) => selected.has(p.id))
               return (
                 <section key={g.key}>
                   {g.label && (
                     <div className="sticky top-14 z-[5] -mx-4 mt-3 flex items-center gap-2 bg-paper/95 px-4 py-2 backdrop-blur">
                       <button
-                        onClick={() => toggleGroup(g.items)}
+                        onClick={() => toggleGroup(g.key)}
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
                         aria-label={`Select all from ${g.label}`}
                       >
                         <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[0.6rem] ${all ? 'border-wine bg-wine text-white' : selecting ? 'border-muted/60 text-transparent' : 'border-transparent text-transparent'}`}>✓</span>
                         <span className="truncate font-serif text-lg font-semibold text-wine-900">{g.label}</span>
-                        <span className="shrink-0 text-xs text-muted">{g.items.length}</span>
+                        <span className="shrink-0 text-xs text-muted">{g.total}</span>
                       </button>
                       {!selecting && (
-                        <button onClick={() => toggleGroup(g.items)} className="shrink-0 text-xs font-medium text-gold">
+                        <button onClick={() => toggleGroup(g.key)} className="shrink-0 text-xs font-medium text-gold">
                           Select
                         </button>
                       )}
@@ -509,6 +525,14 @@ export default function Products({ onLogout }) {
                 </section>
               )
             })}
+            {shown.length > limit && (
+              <div className="py-6 text-center">
+                <p className="mb-2 text-xs text-muted">Showing {limit} of {shown.length}</p>
+                <button data-sel-ignore onClick={() => setLimit((n) => n + PAGE)} className="rounded-full border border-wine px-6 py-2.5 text-sm text-wine">
+                  Load more
+                </button>
+              </div>
+            )}
             {!shown.length && <p className="py-10 text-center text-sm text-muted">Nothing matches.</p>}
             {shown.length > 1 && !selecting && (
               <p className="py-6 text-center text-xs text-muted">Tip: long-press a product to select, then drag across others. Tap a date's Select to pick that whole day. Pinch to resize.</p>

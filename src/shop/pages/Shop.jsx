@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCatalog } from '../catalog.jsx'
 import { ProductGrid, ProductGridSkeleton } from '../ProductCard.jsx'
@@ -18,6 +18,9 @@ const SORTS = {
   low: { label: 'Price: low to high', fn: (a, b) => a.price - b.price },
   high: { label: 'Price: high to low', fn: (a, b) => b.price - a.price },
 }
+
+// Products are shown a page at a time; "Load more" adds the next page.
+const PAGE = 24
 
 const chip = (active) =>
   `shrink-0 border px-4 py-2 text-[0.7rem] uppercase tracking-[0.15em] transition-colors ${
@@ -55,6 +58,9 @@ export default function Shop() {
       // Sold-out pieces go last so available ones are seen first.
       .sort((a, b) => (a.status === 'soldout') - (b.status === 'soldout'))
   }, [products, category, price, sort, activeCode])
+  const [limit, setLimit] = useState(PAGE)
+  // A new filter or sort starts again from the first page.
+  useEffect(() => setLimit(PAGE), [category, price, sort, activeCode])
 
   return (
     <div className="animate-fade mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
@@ -121,7 +127,15 @@ export default function Shop() {
       ) : error ? (
         <LoadError message={error} onRetry={reload} />
       ) : list.length ? (
-        <ProductGrid products={list} />
+        <>
+          <ProductGrid products={list.slice(0, limit)} />
+          {list.length > limit && (
+            <div className="mt-10 text-center">
+              <p className="mb-3 text-xs text-muted">Showing {limit} of {list.length}</p>
+              <button onClick={() => setLimit((n) => n + PAGE)} className="btn btn-outline">Load more</button>
+            </div>
+          )}
+        </>
       ) : (
         <div className="py-16 text-center">
           <p className="font-serif text-2xl text-wine-900">Nothing here yet</p>
